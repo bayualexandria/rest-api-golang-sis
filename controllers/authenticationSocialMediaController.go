@@ -11,9 +11,11 @@ import (
 
 func LoginUserAdminSocialMedia(c *gin.Context) {
 	var user models.User
-	email := c.Param("email")
-	idGoogle := c.Param("idGoogle")
-	nameGoogle := c.Param("nameGoogle")
+	// Identitas diambil dari ID token Google yang diverifikasi server, bukan dari URL.
+	email, idGoogle, nameGoogle, ok := verifiedGoogleIdentity(c)
+	if !ok {
+		return
+	}
 	if err := config.DB.Where("email = ?", email).First(&user).Error; err != nil {
 		c.JSON(403, gin.H{"message": "User belum terdaftar! Silahkan hubungi administrator sekolah.", "status": 403})
 		return
@@ -78,9 +80,11 @@ func LoginUserAdminSocialMedia(c *gin.Context) {
 
 func LoginUserSiswaSocialMedia(c *gin.Context) {
 	var user models.User
-	email := c.Param("email")
-	idGoogle := c.Param("idGoogle")
-	nameGoogle := c.Param("nameGoogle")
+	// Identitas diambil dari ID token Google yang diverifikasi server, bukan dari URL.
+	email, idGoogle, nameGoogle, ok := verifiedGoogleIdentity(c)
+	if !ok {
+		return
+	}
 	if err := config.DB.Where("email = ?", email).First(&user).Error; err != nil {
 		c.JSON(403, gin.H{"message": "User belum terdaftar! Silahkan hubungi administrator sekolah.", "status": 403})
 		return

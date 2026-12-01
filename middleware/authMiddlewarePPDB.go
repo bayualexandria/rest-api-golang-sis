@@ -3,6 +3,7 @@ package middleware
 import (
 	"backend-api/config"
 	"backend-api/models"
+	"backend-api/utils"
 	"net/http"
 	"strings"
 
@@ -35,9 +36,16 @@ func AuthMiddlewarePPDB() gin.HandlerFunc {
 			return
 		}
 
-		// 3. Validasi token ke database
+		// 3a. Validasi tanda tangan dan masa berlaku JWT
+		if parsed, err := utils.VerifyJWT(tokenString); err != nil || !parsed.Valid {
+			c.JSON(http.StatusUnauthorized, gin.H{"message": "Sesi berakhir, silakan login kembali!", "status": 401})
+			c.Abort()
+			return
+		}
+
+		// 3b. Validasi token ke database (jenis "User" dipertahankan untuk sesi PPDB lama)
 		var accessToken models.PersonalAccessToken
-		if err := config.DB.Where("token = ?", tokenString).First(&accessToken).Error; err != nil {
+		if err := config.DB.Where("token = ? AND tokenable_type IN ?", tokenString, []string{"UserCalonSiswa", "User"}).First(&accessToken).Error; err != nil {
 			c.JSON(http.StatusUnauthorized, gin.H{"message": "Token tidak valid!", "status": 401})
 			c.Abort()
 			return

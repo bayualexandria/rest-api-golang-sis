@@ -38,6 +38,10 @@ func main() {
 
 	}
 
+	if len(os.Getenv("JWT_SECRET")) < 16 {
+		log.Fatal("JWT_SECRET wajib diisi (minimal 16 karakter acak) di file .env")
+	}
+
 	router := gin.Default()
 
 	// ==========================================

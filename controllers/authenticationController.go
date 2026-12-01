@@ -305,6 +305,13 @@ func SendResetPassword(c *gin.Context) {
 		return
 	}
 
+	// Token reset hanya berlaku selama masa berlaku JWT (24 jam)
+	if parsed, errJWT := utils.VerifyJWT(tokenString); errJWT != nil || !parsed.Valid {
+		config.DB.Where("email = ?", email).Delete(&models.PasswordResetToken{})
+		c.JSON(403, gin.H{"message": "Link reset password sudah kedaluwarsa, silakan ajukan ulang", "status": 403})
+		return
+	}
+
 	var user models.User
 	if err := config.DB.Where("email = ?", email).First(&user).Error; err != nil {
 		c.JSON(403, gin.H{"message": "User tidak ditemukan", "status": 403})
@@ -328,6 +335,13 @@ func ChangePassword(c *gin.Context) {
 	var username = c.Param("username")
 	var input validations.ChangePasswordValidation
 	var user models.User
+
+	// Pengguna hanya boleh mengubah password miliknya sendiri
+	caller, okCaller := currentUser(c)
+	if !okCaller || caller.Username != username {
+		c.JSON(http.StatusForbidden, gin.H{"message": "Anda hanya dapat mengubah password akun sendiri", "status": 403})
+		return
+	}
 
 	if err := c.ShouldBind(&input); err != nil {
 		msg := validations.TranslateChangePasswordError(err)
@@ -377,7 +391,7 @@ func LoginPPDB(c *gin.Context) {
 	}
 	var inputToken models.PersonalAccessToken
 	inputToken.Token = token
-	inputToken.TokenableType = "User"
+	inputToken.TokenableType = "UserCalonSiswa"
 	inputToken.TokenableID = userCalonSiswa.Username
 	inputToken.Name = "Personal Access Token"
 	inputToken.Abilities = "*"
@@ -408,7 +422,7 @@ func LogoutUserPPDB(c *gin.Context) {
 		c.JSON(http.StatusUnauthorized, gin.H{"message": "Unauthorized"})
 		return
 	}
-	config.DB.Where("tokenable_id = ?", idToken.TokenableID).Delete(&models.PersonalAccessToken{})
+	config.DB.Where("tokenable_id = ? AND tokenable_type = ?", idToken.TokenableID, idToken.TokenableType).Delete(&models.PersonalAccessToken{})
 
 	// Hapus cookie di browser dengan mengatur MaxAge ke -1
 	c.SetCookie("access_token", "", -1, "/", "", false, true)
@@ -459,7 +473,7 @@ func RegisterPPDB(c *gin.Context) {
 
 	var inputToken models.PersonalAccessToken
 	inputToken.Token = token
-	inputToken.TokenableType = "User"
+	inputToken.TokenableType = "UserCalonSiswa"
 	inputToken.TokenableID = username
 	inputToken.Name = "Personal Access Token"
 	inputToken.Abilities = "*"

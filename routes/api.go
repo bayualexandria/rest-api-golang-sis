@@ -3,6 +3,7 @@ package routes
 import (
 	"backend-api/controllers"
 	"backend-api/middleware"
+	"time"
 
 	"github.com/gin-gonic/gin"
 )
@@ -15,7 +16,7 @@ func SetupRoutersAPI(app *gin.Engine) {
 	route := app.Group("/api")
 	{
 		// Authentication Routes
-		authRoute := route.Group("auth")
+		authRoute := route.Group("auth", middleware.RateLimit(30, time.Minute))
 		authRoute.POST("/login-admin", controllers.LoginUserAdmin)
 		authRoute.POST("/login", controllers.LoginUser)
 		authRoute.POST("/ppdb/login", controllers.LoginPPDB)
@@ -25,8 +26,9 @@ func SetupRoutersAPI(app *gin.Engine) {
 		authRoute.GET("/send-reset-password/:email/:token", controllers.SendResetPassword)
 
 		// Login Social Media Routes
-		route.GET("/login-admin/google/:email/:idGoogle/:nameGoogle", controllers.LoginUserAdminSocialMedia)
-		route.GET("/login/google/:email/:idGoogle/:nameGoogle", controllers.LoginUserSiswaSocialMedia)
+		// (ID token Google diverifikasi di server; jangan kirim email/id lewat URL)
+		authRoute.POST("/google/admin", controllers.LoginUserAdminSocialMedia)
+		authRoute.POST("/google/siswa", controllers.LoginUserSiswaSocialMedia)
 
 		// Endpoint Routes
 		route.GET("/", controllers.HomeHandler)
@@ -35,10 +37,11 @@ func SetupRoutersAPI(app *gin.Engine) {
 		route.GET("/profile-sekolah", controllers.ProfileSekolahHandler)
 		// Absensi Siswa
 
-		route.POST("/absensi", controllers.AddAbsensiSiswa)
+		route.POST("/absensi", middleware.AuthMiddleware(), middleware.RoleMiddleware(1, 2, 3), controllers.AddAbsensiSiswa)
+		route.GET("/absensi/rekap", middleware.AuthMiddleware(), middleware.RoleMiddleware(1, 2, 3), controllers.GetRekapAbsensi)
 
 		// Personal Access Token
-		route.DELETE("/access-token/:username", controllers.GetAccessToken)
+		route.DELETE("/access-token/:username", middleware.AuthMiddleware(), controllers.GetAccessToken)
 
 		// =========================================================
 		// ROUTES WITH MIDDLEWARE
@@ -98,6 +101,42 @@ func SetupRoutersAPI(app *gin.Engine) {
 		jadwalMapel.POST("/", middleware.AuthMiddleware(), middleware.RoleMiddleware(1, 2, 3), controllers.InsertJadwalPelajaran)
 		jadwalMapel.PATCH("/:id", middleware.AuthMiddleware(), middleware.RoleMiddleware(1, 2, 3), controllers.UpdateJadwalPelajaran)
 
+		// Penilaian dan nilai siswa
+		route.GET("/jenis-penilaian", middleware.AuthMiddleware(), middleware.RoleMiddleware(1, 2, 3), controllers.GetJenisPenilaian)
+		penilaian := route.Group("/penilaian")
+		penilaian.GET("/", middleware.AuthMiddleware(), middleware.RoleMiddleware(1, 2, 3), controllers.GetPenilaian)
+		penilaian.POST("/", middleware.AuthMiddleware(), middleware.RoleMiddleware(1, 2, 3), controllers.AddPenilaian)
+		penilaian.GET("/mapel-saya", middleware.AuthMiddleware(), middleware.RoleMiddleware(1, 2, 3), controllers.GetMapelSaya)
+		penilaian.GET("/:id/nilai", middleware.AuthMiddleware(), middleware.RoleMiddleware(1, 2, 3), controllers.GetNilaiPenilaian)
+		penilaian.PUT("/:id/nilai", middleware.AuthMiddleware(), middleware.RoleMiddleware(1, 2, 3), controllers.SaveNilaiPenilaian)
+		penilaian.DELETE("/:id", middleware.AuthMiddleware(), middleware.RoleMiddleware(1, 2, 3), controllers.DeletePenilaian)
+
+		// Raport dan catatan perkembangan (admin dan wali kelas)
+		raport := route.Group("/raport", middleware.AuthMiddleware(), middleware.RoleMiddleware(1, 2))
+		raport.GET("/kelas", controllers.GetRaportKelas)
+		raport.GET("/siswa/:siswaId", controllers.GetRaportSiswa)
+		route.POST("/catatan", middleware.AuthMiddleware(), middleware.RoleMiddleware(1, 2), controllers.AddCatatan)
+		route.DELETE("/catatan/:id", middleware.AuthMiddleware(), middleware.RoleMiddleware(1, 2), controllers.DeleteCatatan)
+
+		// Konten website: publik hanya membaca, admin mengelola
+		route.GET("/public/konten", controllers.GetKontenPublik)
+		konten := route.Group("/konten", middleware.AuthMiddleware(), middleware.RoleMiddleware(1))
+		konten.POST("/", controllers.AddKonten)
+		konten.PUT("/:id", controllers.UpdateKonten)
+		konten.DELETE("/:id", controllers.DeleteKonten)
+
+		// Pembayaran siswa (khusus admin)
+		jenisPembayaran := route.Group("/jenis-pembayaran", middleware.AuthMiddleware(), middleware.RoleMiddleware(1))
+		jenisPembayaran.GET("/", controllers.GetJenisPembayaran)
+		jenisPembayaran.POST("/", controllers.AddJenisPembayaran)
+		jenisPembayaran.PUT("/:id", controllers.UpdateJenisPembayaran)
+		jenisPembayaran.DELETE("/:id", controllers.DeleteJenisPembayaran)
+		pembayaran := route.Group("/pembayaran", middleware.AuthMiddleware(), middleware.RoleMiddleware(1))
+		pembayaran.GET("/", controllers.GetPembayaran)
+		pembayaran.POST("/", controllers.AddPembayaran)
+		pembayaran.PUT("/:id", controllers.UpdatePembayaran)
+		pembayaran.DELETE("/:id", controllers.DeletePembayaran)
+
 		// Guru Mapel
 		guruMapel := route.Group("/guru-mapel")
 		guruMapel.GET("/", middleware.AuthMiddleware(), middleware.RoleMiddleware(1, 2, 3), controllers.GetAllGuruMapel)
@@ -110,9 +149,12 @@ func SetupRoutersAPI(app *gin.Engine) {
 		kelas := route.Group("/kelas")
 		kelas.GET("/", middleware.AuthMiddleware(), middleware.RoleMiddleware(1, 2, 3), controllers.GetKelas)
 
+		// Daftar guru untuk website publik (tanpa data pribadi)
+		route.GET("/public/guru", controllers.GetGuruPublic)
+
 		// Guru
 		guru := route.Group("/guru")
-		guru.GET("/", controllers.GetGuru)
+		guru.GET("/", middleware.AuthMiddleware(), middleware.RoleMiddleware(1, 2, 3, 4), controllers.GetGuru)
 		guru.GET("/:username", middleware.AuthMiddleware(), middleware.RoleMiddleware(1, 2, 3), controllers.GetDataGuruByNIP)
 		guru.POST("/", middleware.AuthMiddleware(), middleware.RoleMiddleware(1), controllers.AddGuru)
 		guru.PATCH("/:nip", middleware.AuthMiddleware(), middleware.RoleMiddleware(1, 2, 3), controllers.UpdateGuru)
