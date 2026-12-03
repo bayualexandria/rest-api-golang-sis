@@ -414,6 +414,8 @@ func GetRaportSiswa(c *gin.Context) {
 		predikat = predikatNilai(rata)
 	}
 
+	kepalaSekolah, waliKelas := ambilPenandatangan(kelasID, semester.Id)
+
 	c.JSON(http.StatusOK, gin.H{
 		"success": true,
 		"message": "Raport siswa berhasil ditampilkan",
@@ -430,9 +432,69 @@ func GetRaportSiswa(c *gin.Context) {
 			"jumlah_siswa":  len(kumpulan),
 			"kehadiran":     kehadiran,
 			"catatan":       catatan,
+			"penandatangan": gin.H{
+				"kepala_sekolah": kepalaSekolah,
+				"wali_kelas":     waliKelas,
+			},
 		},
 		"status": 200,
 	})
+}
+
+// ---------------------------------------------------------------------
+// Penandatangan raport (kepala sekolah dan wali kelas)
+// ---------------------------------------------------------------------
+
+type PenandatanganRaport struct {
+	Nama string `json:"nama"`
+	Nip  string `json:"nip"`
+}
+
+type penandatanganRow struct {
+	Nama string
+	Nip  int
+}
+
+func (r penandatanganRow) hasil() PenandatanganRaport {
+	nip := ""
+	if r.Nip != 0 {
+		nip = strconv.Itoa(r.Nip)
+	}
+	return PenandatanganRaport{Nama: r.Nama, Nip: nip}
+}
+
+// ambilPenandatangan mengambil kepala sekolah (guru berstatus "Kepala Sekolah",
+// status_guru_id = 1) dan wali kelas aktif untuk kelas tersebut. Wali kelas
+// pada semester yang dipilih diutamakan; bila tidak ada, dipakai wali kelas
+// aktif lain pada kelas itu. Data yang tidak ditemukan dikembalikan kosong.
+func ambilPenandatangan(kelasID, semesterID uint64) (kepalaSekolah, waliKelas PenandatanganRaport) {
+	var kepsek penandatanganRow
+	config.DB.Table("guru").
+		Select("guru.nama AS nama, guru.nip AS nip").
+		Where("guru.status_guru_id = ? AND guru.deleted_at IS NULL", 1).
+		Order("guru.id ASC").
+		Limit(1).
+		Scan(&kepsek)
+	kepalaSekolah = kepsek.hasil()
+
+	cari := func(denganSemester bool) penandatanganRow {
+		var row penandatanganRow
+		q := config.DB.Table("wali_kelas").
+			Select("guru.nama AS nama, guru.nip AS nip").
+			Joins("JOIN guru ON guru.nip = wali_kelas.guru_wali_id AND guru.deleted_at IS NULL").
+			Where("wali_kelas.kelas_id = ? AND wali_kelas.status = ? AND wali_kelas.deleted_at IS NULL", kelasID, "aktif")
+		if denganSemester {
+			q = q.Where("wali_kelas.semester_id = ?", semesterID)
+		}
+		q.Order("wali_kelas.id DESC").Limit(1).Scan(&row)
+		return row
+	}
+	wali := cari(true)
+	if wali.Nama == "" {
+		wali = cari(false)
+	}
+	waliKelas = wali.hasil()
+	return
 }
 
 // ---------------------------------------------------------------------

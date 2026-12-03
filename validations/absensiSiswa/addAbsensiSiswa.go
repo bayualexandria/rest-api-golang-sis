@@ -9,11 +9,14 @@ import (
 type AddAbsensiValidation struct {
 	Nis               string     `form:"nis" binding:"required"`
 	Keterangan        *string `form:"keterangan"`
+	// Jenis absensi: "masuk" (default) atau "pulang".
+	Jenis string `form:"jenis" binding:"omitempty,oneof=masuk pulang"`
 }
 
 var addAbsensiMessages = map[string]string{
 	"Nis.required":               "Siswa tidak diketahui.",
 	"Keterangan.required":        "Keterangan wajib diisi.",
+	"Jenis.oneof":                "Jenis absensi harus masuk atau pulang.",
 }
 
 func TranslateAddAbsensiError(err error) map[string]string {

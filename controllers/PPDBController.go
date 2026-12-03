@@ -9,6 +9,7 @@ import (
 	"mime/multipart"
 	"os"
 	"path/filepath"
+	"strconv"
 	"time"
 
 	"github.com/gin-gonic/gin"
@@ -17,6 +18,9 @@ import (
 
 func GetUserCalonSiswaByUsername(c *gin.Context) {
 	username := c.Param("username")
+	if !pemilikPPDB(c, username) {
+		return
+	}
 	var userCalonSiswa models.UserCalonSiswa
 
 	if err := config.DB.Where("username = ?", username).First(&userCalonSiswa).Error; err != nil {
@@ -50,13 +54,17 @@ type DataCalonSiswaResponse struct {
 	PekerjaanWali string `json:"pekerjaan_wali"`
 	NomorTelepon  string `json:"nomor_telepon"`
 	Status        string `json:"status"`
+	// Hasil seleksi dan tindak lanjut
+	StatusKelulusan string     `json:"status_kelulusan"`
+	NisSiswa        *uint64    `json:"nis_siswa"`
+	LaporDiriAt     *time.Time `json:"lapor_diri_at"`
 }
 
 func GetDataCalonSiswa(c *gin.Context) {
 	var getData []DataCalonSiswaResponse
 
 	if err := config.DB.Table("user_calon_siswa").
-		Select("user_calon_siswa.nama_lengkap, user_calon_siswa.username AS no_registrasi, user_calon_siswa.email, calon_siswa.nik, calon_siswa.nisn, calon_siswa.jenis_kelamin, calon_siswa.agama, calon_siswa.ttl, calon_siswa.alamat, calon_siswa.sekolah_asal, calon_siswa.tahun_lulus, orang_tua.nik_ayah, orang_tua.nama_ayah, orang_tua.pekerjaan_ayah, orang_tua.nik_ibu, orang_tua.nama_ibu, orang_tua.pekerjaan_ibu, orang_tua.nama_wali, orang_tua.pekerjaan_wali, orang_tua.nomor_telepon, pendaftaran.status_verifikasi AS status").
+		Select("user_calon_siswa.nama_lengkap, user_calon_siswa.username AS no_registrasi, user_calon_siswa.email, calon_siswa.nik, calon_siswa.nisn, calon_siswa.jenis_kelamin, calon_siswa.agama, calon_siswa.ttl, calon_siswa.alamat, calon_siswa.sekolah_asal, calon_siswa.tahun_lulus, orang_tua.nik_ayah, orang_tua.nama_ayah, orang_tua.pekerjaan_ayah, orang_tua.nik_ibu, orang_tua.nama_ibu, orang_tua.pekerjaan_ibu, orang_tua.nama_wali, orang_tua.pekerjaan_wali, orang_tua.nomor_telepon, pendaftaran.status_verifikasi AS status, pendaftaran.status_kelulusan, pendaftaran.nis_siswa, pendaftaran.lapor_diri_at").
 		Joins("JOIN orang_tua ON user_calon_siswa.username = orang_tua.id_siswa").
 		Joins("JOIN calon_siswa ON user_calon_siswa.username = calon_siswa.id_user_calon_siswa").
 		Joins("JOIN pendaftaran ON user_calon_siswa.username = pendaftaran.nomor_pendaftaran").
@@ -73,6 +81,15 @@ func AddDataCalonSiswa(c *gin.Context) {
 	if err := c.ShouldBind(&request); err != nil {
 		msg := ppdb.GetAddDataFormulirCalonSiswaValidationError(err)
 		c.JSON(400, gin.H{"message": msg, "status": 400})
+		return
+	}
+
+	// Formulir hanya boleh diisi atas nama akun yang sedang login.
+	if !pemilikPPDB(c, request.IdUserCalonSiswa) {
+		return
+	}
+	if dibuka, pesan := pendaftaranPPDBDibuka(); !dibuka {
+		c.JSON(403, gin.H{"message": pesan, "status": 403})
 		return
 	}
 
@@ -275,6 +292,14 @@ func UpdateDataPendaftaran(c *gin.Context) {
 		pendaftaran.StatusVerifikasi = request.StatusVerifikasi
 	}
 
+	if pendaftaran.NisSiswa != nil && request.StatusVerifikasi != "" && request.StatusVerifikasi != "Diverifikasi" {
+		c.JSON(409, gin.H{
+			"message": "Calon siswa ini sudah lulus dan menjadi siswa (NIS " + strconv.FormatUint(*pendaftaran.NisSiswa, 10) + "), status verifikasi tidak bisa diubah lagi",
+			"status":  409,
+		})
+		return
+	}
+
 	if request.StatusVerifikasi == "Ditolak" {
 		if err := config.DB.Model(&calonSiswa).Where("id_user_calon_siswa = ?", username).Delete(&calonSiswa).Error; err != nil {
 			c.JSON(500, gin.H{
@@ -319,10 +344,19 @@ func UpdateDataPendaftaran(c *gin.Context) {
 		}
 	}
 
-	if err := config.DB.Model(&pendaftaran).Where("nomor_pendaftaran = ?", username).Updates(map[string]interface{}{
+	// Verifikasi hanya untuk berkas, data diri, dan data orang tua. Setelah
+	// "Diverifikasi", calon siswa menunggu tes tatap muka (status kelulusan
+	// "Proses"); hasil tes ditetapkan lewat UpdateKelulusanPPDB. Bila verifikasi
+	// dibatalkan (Pending/Ditolak), hasil tes dikembalikan ke "Proses".
+	dataUpdate := map[string]interface{}{
 		"catatan_verifikasi": request.CatatanVerifikasi,
 		"status_verifikasi":  request.StatusVerifikasi,
-	}).Error; err != nil {
+	}
+	if request.StatusVerifikasi != "Diverifikasi" {
+		dataUpdate["status_kelulusan"] = "Proses"
+	}
+
+	if err := config.DB.Model(&pendaftaran).Where("nomor_pendaftaran = ?", username).Updates(dataUpdate).Error; err != nil {
 		c.JSON(500, gin.H{
 			"message": "Gagal mengupdate data pendaftaran",
 			"error":   err.Error(),
@@ -340,6 +374,9 @@ func UpdateDataPendaftaran(c *gin.Context) {
 }
 func GetDokumenPersyaratanCalonSiswa(c *gin.Context) {
 	username := c.Param("username")
+	if !pemilikPPDB(c, username) {
+		return
+	}
 	var persyaratan []models.DokumenPersyaratanCalonSiswa
 
 	if err := config.DB.Where("id_user_calon_siswa = ?", username).Find(&persyaratan).Error; err != nil {
@@ -351,6 +388,9 @@ func GetDokumenPersyaratanCalonSiswa(c *gin.Context) {
 
 func GetDataCalonSiswaByUsername(c *gin.Context) {
 	username := c.Param("username")
+	if !pemilikPPDB(c, username) {
+		return
+	}
 	var calonSiswa models.CalonSiswa
 	var orangTua models.OrangTua
 
@@ -376,6 +416,9 @@ func GetDataCalonSiswaByUsername(c *gin.Context) {
 
 func GetDataPendaftaranByUsername(c *gin.Context) {
 	username := c.Param("username")
+	if !pemilikPPDB(c, username) {
+		return
+	}
 	var pendaftaran models.Pendaftaran
 
 	if err := config.DB.Model(&pendaftaran).Where("nomor_pendaftaran = ?", username).First(&pendaftaran).Error; err != nil {
@@ -401,12 +444,17 @@ func GetDataPPDBSiswaByUsername(c *gin.Context) {
 		return
 	}
 
+	// Status verifikasi, hasil tes, NIS, dan lapor diri untuk halaman admin.
+	var pendaftaran models.Pendaftaran
+	config.DB.Where("nomor_pendaftaran = ?", username).First(&pendaftaran)
+
 	c.JSON(200, gin.H{
 		"message": "Berhasil mendapatkan data calon siswa dan orang tua",
 		"status":  200,
 		"data": gin.H{
 			"calon_siswa": calonSiswa,
 			"orang_tua":   orangTua,
+			"pendaftaran": pendaftaran,
 		},
 	})
 }

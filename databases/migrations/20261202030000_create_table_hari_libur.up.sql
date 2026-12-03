@@ -1,0 +1,48 @@
+CREATE TABLE `hari_libur` (
+    `id` BIGINT(20) PRIMARY KEY NOT NULL AUTO_INCREMENT,
+    `tanggal` DATE NOT NULL,
+    `keterangan` VARCHAR(150) NOT NULL,
+    `jenis` VARCHAR(20) NOT NULL DEFAULT 'nasional',
+    `created_at` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    `updated_at` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    UNIQUE KEY `uq_hari_libur_tanggal` (`tanggal`)
+);
+
+-- Hari libur nasional 2026 (SKB 3 Menteri) dan 2027 (SKB 3 Menteri 15 September 2026).
+-- Cuti bersama tidak ikut; tambahkan lewat menu Hari Libur bila sekolah meliburkannya.
+INSERT IGNORE INTO `hari_libur` (`tanggal`, `keterangan`, `jenis`) VALUES
+('2026-01-01', 'Tahun Baru 2026 Masehi', 'nasional'),
+('2026-01-16', 'Isra Mikraj Nabi Muhammad SAW', 'nasional'),
+('2026-02-17', 'Tahun Baru Imlek 2577 Kongzili', 'nasional'),
+('2026-03-19', 'Hari Suci Nyepi (Tahun Baru Saka 1948)', 'nasional'),
+('2026-03-21', 'Hari Raya Idulfitri 1447 Hijriah', 'nasional'),
+('2026-03-22', 'Hari Raya Idulfitri 1447 Hijriah', 'nasional'),
+('2026-04-03', 'Wafat Yesus Kristus', 'nasional'),
+('2026-04-05', 'Hari Kebangkitan Yesus Kristus (Paskah)', 'nasional'),
+('2026-05-01', 'Hari Buruh Internasional', 'nasional'),
+('2026-05-14', 'Kenaikan Yesus Kristus', 'nasional'),
+('2026-05-27', 'Hari Raya Iduladha 1447 Hijriah', 'nasional'),
+('2026-05-31', 'Hari Raya Waisak 2570 BE', 'nasional'),
+('2026-06-01', 'Hari Lahir Pancasila', 'nasional'),
+('2026-06-16', '1 Muharam Tahun Baru Islam 1448 Hijriah', 'nasional'),
+('2026-08-17', 'Proklamasi Kemerdekaan RI', 'nasional'),
+('2026-08-25', 'Maulid Nabi Muhammad SAW', 'nasional'),
+('2026-12-25', 'Kelahiran Yesus Kristus (Natal)', 'nasional'),
+('2027-01-01', 'Tahun Baru 2027 Masehi', 'nasional'),
+('2027-01-05', 'Isra Mikraj Nabi Muhammad SAW', 'nasional'),
+('2027-02-06', 'Tahun Baru Imlek 2578 Kongzili', 'nasional'),
+('2027-03-08', 'Hari Suci Nyepi (Tahun Baru Saka 1949)', 'nasional'),
+('2027-03-10', 'Hari Raya Idulfitri 1448 Hijriah', 'nasional'),
+('2027-03-11', 'Hari Raya Idulfitri 1448 Hijriah', 'nasional'),
+('2027-03-26', 'Wafat Yesus Kristus', 'nasional'),
+('2027-03-28', 'Hari Kebangkitan Yesus Kristus (Paskah)', 'nasional'),
+('2027-05-01', 'Hari Buruh Internasional', 'nasional'),
+('2027-05-06', 'Kenaikan Yesus Kristus', 'nasional'),
+('2027-05-17', 'Hari Raya Iduladha 1448 Hijriah', 'nasional'),
+('2027-05-20', 'Hari Raya Waisak 2571 BE', 'nasional'),
+('2027-06-01', 'Hari Lahir Pancasila', 'nasional'),
+('2027-06-06', '1 Muharam Tahun Baru Islam 1449 Hijriah', 'nasional'),
+('2027-08-15', 'Maulid Nabi Muhammad SAW', 'nasional'),
+('2027-08-17', 'Proklamasi Kemerdekaan RI', 'nasional'),
+('2027-12-25', 'Kelahiran Yesus Kristus (Natal)', 'nasional'),
+('2027-12-26', 'Isra Mikraj Nabi Muhammad SAW', 'nasional');

@@ -21,6 +21,19 @@ type RekapAbsensiSiswa struct {
 	Total int    `json:"total"`
 }
 
+// kondisiBukanMinggu menghasilkan kondisi SQL "kolom bukan hari Minggu"
+// sesuai jenis database yang dipakai.
+func kondisiBukanMinggu(kolom string) string {
+	switch config.DB.Dialector.Name() {
+	case "sqlite":
+		return "strftime('%w', " + kolom + ") <> '0'"
+	case "postgres":
+		return "EXTRACT(DOW FROM " + kolom + ") <> 0"
+	default: // mysql
+		return "DAYOFWEEK(" + kolom + ") <> 1"
+	}
+}
+
 // GetRekapAbsensi menampilkan rekap kehadiran seluruh siswa aktif pada satu kelas.
 //
 // GET /api/absensi/rekap?kelas_id=1[&semester_id=2][&mulai=2026-08-01][&selesai=2026-08-31]
@@ -80,6 +93,10 @@ func GetRekapAbsensi(c *gin.Context) {
 	// ------------------------------------------------------------
 	joinAbsensi := "LEFT JOIN absensi_siswa ON absensi_siswa.siswa_kelas_id = siswa_kelas.id AND absensi_siswa.semester_id = ?"
 	joinArgs := []interface{}{semester.Id}
+
+	// Hari Minggu dan hari libur tidak dihitung (HADIR maupun ALPA).
+	joinAbsensi += " AND absensi_siswa.tanggal NOT IN (SELECT tanggal FROM hari_libur)"
+	joinAbsensi += " AND " + kondisiBukanMinggu("absensi_siswa.tanggal")
 
 	lokasi := time.Now().Location()
 

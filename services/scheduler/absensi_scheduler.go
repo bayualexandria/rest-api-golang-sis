@@ -27,7 +27,7 @@ func StartAbsensiScheduler() {
 	// Jalankan setiap 5 menit
 	_, err = cronJob.AddFunc("*/5 * * * *", func() {
 
-		now := time.Now()
+		now := time.Now().In(location)
 
 		// Belum mencapai batas absensi
 		if now.Hour() < 12 {

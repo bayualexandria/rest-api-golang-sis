@@ -18,9 +18,9 @@ type AbsensiSiswa struct {
 
 	Keterangan *string `gorm:"type:text" json:"keterangan"`
 
-	JamMasuk *time.Time `gorm:"type:time" json:"jam_masuk"`
+	JamMasuk *string `gorm:"type:time" json:"jam_masuk"` // HH:MM:SS
 
-	JamKeluar *time.Time `gorm:"type:time" json:"jam_keluar"`
+	JamKeluar *string `gorm:"type:time" json:"jam_keluar"` // HH:MM:SS
 
 	CreatedAt time.Time `json:"created_at"`
 

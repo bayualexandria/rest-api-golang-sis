@@ -31,16 +31,19 @@ func LoginUserAdmin(c *gin.Context) {
 
 	var user models.User
 	if err := config.DB.Where("username = ?", input.Username).First(&user).Error; err != nil {
+		catatAuditLogin(c, input.Username, "admin", false, "Username belum terdaftar")
 		c.JSON(403, gin.H{"message": "Username belum terdaftar", "status": 403})
 		return
 	}
 
 	if user.StatusId != 1 && user.StatusId != 2 && user.StatusId != 3 {
+		catatAuditLogin(c, input.Username, "admin", false, "Tidak memiliki akses login")
 		c.JSON(403, gin.H{"message": "User ini tidak memiliki akses login!", "status": 403})
 		return
 	}
 
 	if !utils.CheckPasswordHash(input.Password, user.Password) {
+		catatAuditLogin(c, input.Username, "admin", false, "Password salah")
 		c.JSON(403, gin.H{"message": "Password yang anda masukan salah", "status": 403})
 		return
 	}
@@ -60,11 +63,13 @@ func LoginUserAdmin(c *gin.Context) {
 	if user.EmailVerifiedAt == "" {
 		notifications.NotifikasiAktivasiAkunUser(user.Email, user.Name, "Silahkan verifikasi email anda untuk mengaktifkan akun anda, dengan cara klik link dibawah ini: ", os.Getenv("APP_URL")+"/api/auth/verify/"+user.Email+"/"+token)
 		config.DB.Create(&inputToken)
+		catatAuditLogin(c, input.Username, "admin", false, "Email belum terverifikasi")
 		c.JSON(http.StatusOK, gin.H{"message": "Email belum terverifikasi, silakan cek email anda untuk verifikasi.", "status": 200})
 		return
 	}
 
 	config.DB.Create(&inputToken)
+	catatAuditLogin(c, input.Username, "admin", true, "Login berhasil")
 
 	/// Di dalam controller saat LOGIN BERHASIL:
 	// Gunakan properti cookie standar go untuk mengatur SameSite secara eksplisit pada localhost bukan antar IP Address
@@ -123,26 +128,31 @@ func LoginUser(c *gin.Context) {
 	var user models.User
 
 	if err := config.DB.Where("username = ?", input.Username).First(&user).Error; err != nil {
+		catatAuditLogin(c, input.Username, "siswa", false, "Username belum terdaftar")
 		c.JSON(403, gin.H{"message": "Username belum terdaftar", "status": 403})
 		return
 	}
 
 	if user.StatusId != 4 {
+		catatAuditLogin(c, input.Username, "siswa", false, "Tidak memiliki akses login")
 		c.JSON(403, gin.H{"message": "User ini tidak memiliki akses login!", "status": 403})
 		return
 	}
 
 	if !utils.CheckPasswordHash(input.Password, user.Password) {
+		catatAuditLogin(c, input.Username, "siswa", false, "Password salah")
 		c.JSON(403, gin.H{"message": "Password yang anda masukan salah", "status": 403})
 		return
 	}
 	var siswa models.Siswa
 	if err := config.DB.Table("siswa").Where("nis = ?", user.Username).First(&siswa).Error; err != nil {
+		catatAuditLogin(c, input.Username, "siswa", false, "Data siswa tidak ditemukan")
 		c.JSON(403, gin.H{"message": "Siswa tidak ditemukan", "status": 403})
 		return
 	}
 	var siswaKelas models.SiswaKelas
 	if err := config.DB.Table("siswa_kelas").Where("siswa_id = ?", siswa.Id).First(&siswaKelas).Error; err != nil {
+		catatAuditLogin(c, input.Username, "siswa", false, "Siswa belum terdaftar dalam kelas")
 		c.JSON(403, gin.H{"message": "Siswa belum terdaftar dalam kelas!", "status": 403})
 		return
 	}
@@ -167,11 +177,13 @@ func LoginUser(c *gin.Context) {
 
 		notifications.NotifikasiAktivasiAkunUser(user.Email, user.Name, "Silahkan verifikasi email anda untuk mengaktifkan akun anda, dengan cara klik link dibawah ini: ", os.Getenv("APP_URL")+"/api/auth/verify/"+user.Email+"/"+token)
 		config.DB.Create(&inputToken)
+		catatAuditLogin(c, input.Username, "siswa", false, "Email belum terverifikasi")
 		c.JSON(http.StatusOK, gin.H{"message": "Email belum terverifikasi, silakan cek email anda untuk verifikasi.", "status": 200})
 		return
 	}
 
 	config.DB.Create(&inputToken)
+	catatAuditLogin(c, input.Username, "siswa", true, "Login berhasil")
 
 	// Di dalam controller saat LOGIN BERHASIL:
 	// Gunakan properti cookie standar go untuk mengatur SameSite secara eksplisit
@@ -375,11 +387,13 @@ func LoginPPDB(c *gin.Context) {
 	var userCalonSiswa models.UserCalonSiswa
 
 	if err := config.DB.Where("username = ? ", input.Username).First(&userCalonSiswa).Error; err != nil {
+		catatAuditLogin(c, input.Username, "ppdb", false, "Username belum terdaftar")
 		c.JSON(403, gin.H{"message": "Username belum terdaftar", "status": 403})
 		return
 	}
 
 	if !utils.CheckPasswordHash(input.Password, userCalonSiswa.Password) {
+		catatAuditLogin(c, input.Username, "ppdb", false, "Password salah")
 		c.JSON(403, gin.H{"message": "Password yang anda masukan salah", "status": 403})
 		return
 	}
@@ -397,6 +411,7 @@ func LoginPPDB(c *gin.Context) {
 	inputToken.Abilities = "*"
 
 	config.DB.Create(&inputToken)
+	catatAuditLogin(c, input.Username, "ppdb", true, "Login berhasil")
 
 	// Di dalam controller saat LOGIN BERHASIL:
 	// Gunakan properti cookie standar go untuk mengatur SameSite secara eksplisit
@@ -436,6 +451,11 @@ func RegisterPPDB(c *gin.Context) {
 	if err := c.ShouldBind(&input); err != nil {
 		msg := usercalonsiswa.TranslateErrorRegisterUserCalonSiswa(err)
 		c.JSON(http.StatusBadRequest, gin.H{"message": msg, "status": 400}) // Ubah dari 401 ke 400 (Bad Request) lebih ideal untuk validasi
+		return
+	}
+
+	if dibuka, pesan := pendaftaranPPDBDibuka(); !dibuka {
+		c.JSON(http.StatusForbidden, gin.H{"message": pesan, "status": 403})
 		return
 	}
 

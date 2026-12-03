@@ -17,16 +17,19 @@ func LoginUserAdminSocialMedia(c *gin.Context) {
 		return
 	}
 	if err := config.DB.Where("email = ?", email).First(&user).Error; err != nil {
+		catatAuditLogin(c, email, "admin", false, "Google: Email belum terdaftar")
 		c.JSON(403, gin.H{"message": "User belum terdaftar! Silahkan hubungi administrator sekolah.", "status": 403})
 		return
 	} else {
 
 		if user.StatusId != 1 && user.StatusId != 2 && user.StatusId != 3 {
+			catatAuditLogin(c, user.Username, "admin", false, "Google: Tidak memiliki akses login")
 			c.JSON(403, gin.H{"message": "User ini bukan guru atau admin! Silahkan hubungi administrator sekolah.", "status": 403})
 			return
 		} else {
 
 			if user.EmailVerifiedAt == "" {
+				catatAuditLogin(c, user.Username, "admin", false, "Google: Email belum terverifikasi")
 				c.JSON(403, gin.H{"message": "Email belum terverifikasi! Silahkan verifikasi email terlebih dahulu.", "status": 403})
 				return
 			} else {
@@ -55,6 +58,7 @@ func LoginUserAdminSocialMedia(c *gin.Context) {
 
 					// ATAU jika menggunakan c.SetCookie bawaan Gin, pastikan parameternya seperti ini:
 					// c.SetCookie("access_token", token, 86400, "/", "", false, true)
+					catatAuditLogin(c, user.Username, "admin", true, "Google: Login berhasil")
 					c.JSON(200, gin.H{"message": "Login berhasil!", "status": 200, "user": user})
 					return
 				} else {
@@ -68,6 +72,7 @@ func LoginUserAdminSocialMedia(c *gin.Context) {
 
 					// ATAU jika menggunakan c.SetCookie bawaan Gin, pastikan parameternya seperti ini:
 					// c.SetCookie("access_token", token, 86400, "/", "", false, true)
+					catatAuditLogin(c, user.Username, "admin", true, "Google: Login berhasil")
 					c.JSON(200, gin.H{"message": "Login berhasil!", "status": 200, "user": user})
 					return
 				}
@@ -86,28 +91,33 @@ func LoginUserSiswaSocialMedia(c *gin.Context) {
 		return
 	}
 	if err := config.DB.Where("email = ?", email).First(&user).Error; err != nil {
+		catatAuditLogin(c, email, "siswa", false, "Google: Email belum terdaftar")
 		c.JSON(403, gin.H{"message": "User belum terdaftar! Silahkan hubungi administrator sekolah.", "status": 403})
 		return
 	} else {
 
 		if user.StatusId != 4 {
+			catatAuditLogin(c, user.Username, "siswa", false, "Google: Tidak memiliki akses login")
 			c.JSON(403, gin.H{"message": "User ini bukan siswa! Silahkan hubungi administrator sekolah.", "status": 403})
 			return
 		} else {
 
 			if user.EmailVerifiedAt == "" {
+				catatAuditLogin(c, user.Username, "siswa", false, "Google: Email belum terverifikasi")
 				c.JSON(403, gin.H{"message": "Email belum terverifikasi! Silahkan verifikasi email terlebih dahulu.", "status": 403})
 				return
 			} else {
 
 				var siswa models.Siswa
 				if err := config.DB.Table("siswa").Where("nis = ?", user.Username).First(&siswa).Error; err != nil {
+					catatAuditLogin(c, user.Username, "siswa", false, "Google: Data siswa tidak ditemukan")
 					c.JSON(403, gin.H{"message": "Data siswa tidak ada!", "status": 403})
 					return
 				}
 
 				var siswaKelas models.SiswaKelas
 				if err := config.DB.Table("siswa_kelas").Where("siswa_id = ?", siswa.Id).First(&siswaKelas).Error; err != nil {
+					catatAuditLogin(c, user.Username, "siswa", false, "Google: Siswa belum terdaftar dalam kelas")
 					c.JSON(403, gin.H{"message": "Siswa belum terdaftar dalam kelas!", "status": 403})
 					return
 				}
@@ -136,6 +146,7 @@ func LoginUserSiswaSocialMedia(c *gin.Context) {
 
 					// ATAU jika menggunakan c.SetCookie bawaan Gin, pastikan parameternya seperti ini:
 					// c.SetCookie("access_token", token, 86400, "/", "", false, true)
+					catatAuditLogin(c, user.Username, "siswa", true, "Google: Login berhasil")
 					c.JSON(200, gin.H{"message": "Login berhasil!", "status": 200, "user": user})
 					return
 				} else {
@@ -149,6 +160,7 @@ func LoginUserSiswaSocialMedia(c *gin.Context) {
 
 					// ATAU jika menggunakan c.SetCookie bawaan Gin, pastikan parameternya seperti ini:
 					// c.SetCookie("access_token", token, 86400, "/", "", false, true)
+					catatAuditLogin(c, user.Username, "siswa", true, "Google: Login berhasil")
 					c.JSON(200, gin.H{"message": "Login berhasil!", "status": 200, "user": user})
 					return
 				}

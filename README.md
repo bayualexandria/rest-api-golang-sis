@@ -14,6 +14,15 @@ Dan untuk mobile app nya saya menggunakan Flutter [link flutter](https://github.
 * Otomatis Semester dan Tahun Ajaran seiring berjalannya semester dan Tahun Pelajaran yang akan datang
 * Absensi Siswa, ketika tidak ada proses input absen maka otomatis dianggap ALPA pada sistem
 * Rekap Absensi per kelas dan semester (`GET /api/absensi/rekap`)
+* Absensi masuk dan pulang: `POST /api/absensi` dengan `jenis` = `masuk` (default) atau `pulang`. Absen pulang hanya untuk siswa yang sudah absen masuk hari itu
+* Hari Minggu dan hari libur tidak ada absensi (HADIR maupun ALPA): pemindaian ditolak, ALPA otomatis tidak dibuat, dan rekap tidak menghitung tanggal tersebut. Hari libur dikelola lewat `GET/POST/DELETE /api/hari-libur` (migration sudah berisi libur nasional 2026 dan 2027; cuti bersama ditambah manual)
+* Absensi harian dan input manual: `GET /api/absensi/harian?kelas_id=&tanggal=` menampilkan status tiap siswa; `POST /api/absensi/manual` (admin dan wali kelas kelas tersebut) mencatat Sakit (`S`), Izin (`I`), atau Alpa (`A`) pada tanggal yang sudah lewat. HADIR hanya lewat pemindaian QR
+* Audit login: setiap percobaan login (admin/guru, siswa, PPDB, Google) dicatat dan bisa dilihat admin lewat `GET /api/audit-login` (filter tipe, status, username, tanggal). Jalankan migration terbaru agar tabel `audit_login` terbentuk
+* PPDB (alur seleksi): `status_verifikasi` hanya untuk verifikasi berkas, data diri, dan data orang tua (`PATCH /api/siswa-ppdb/pendaftaran/:username`). Setelah `Diverifikasi`, `status_kelulusan` menjadi `Proses` (menunggu tes tatap muka). Hasil tes ditetapkan admin lewat `PATCH /api/siswa-ppdb/kelulusan/:username`: `Lulus` memindahkan data calon siswa ke data siswa (akun siswa, NIS format tahun+4 digit, relasi orang tua) dan mengirim email pemberitahuan; `Tidak_lulus` menghentikan alur di tahap Tes Seleksi / Wawancara. Jalankan migration terbaru (kolom `pendaftaran.nis_siswa`)
+* PPDB (jadwal): admin mengatur tahun ajaran, periode pendaftaran, tanggal/jam/lokasi tes, pengumuman, dan batas lapor diri lewat `PUT /api/siswa-ppdb/pengaturan`; data publiknya di `GET /api/ppdb/pengaturan`. Di luar periode pendaftaran, pembuatan akun dan pengisian formulir ditolak
+* PPDB (lapor diri): `POST /api/ppdb/lapor-diri` menyimpan konfirmasi lapor diri calon siswa yang lulus tes seleksi
+* PPDB (lupa sandi): `POST /api/auth/ppdb/forgot-password` mengirim tautan reset ke email calon siswa
+* PPDB (keamanan): calon siswa hanya bisa membaca dan mengisi data miliknya sendiri, dan hash password tidak lagi ikut terkirim di respons API
 
 
 ### Perintah untuk menjalankan program golang

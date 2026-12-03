@@ -10,6 +10,10 @@ type Pendaftaran struct {
 	StatusVerifikasi   string    `gorm:"not null" json:"status_verifikasi"`
 	CatatanVerifikasi  string    `gorm:"not null" json:"catatan_verifikasi"`
 	StatusKelulusan    string    `gorm:"not null" json:"status_kelulusan"`
+	// NisSiswa terisi setelah data calon siswa dipindahkan menjadi data siswa.
+	NisSiswa           *uint64   `json:"nis_siswa"`
+	// LaporDiriAt terisi ketika calon siswa yang lolos mengonfirmasi lapor diri.
+	LaporDiriAt        *time.Time `json:"lapor_diri_at"`
 	CreatedAt          time.Time `json:"created_at"`
 	UpdatedAt          time.Time `json:"updated_at"`
 }

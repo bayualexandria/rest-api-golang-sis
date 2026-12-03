@@ -3,12 +3,12 @@ package controllers
 import (
 	"backend-api/config"
 	"backend-api/models"
+	"backend-api/services"
+	"net/http"
 	"strings"
 	"time"
 
 	absensisiswa "backend-api/validations/absensiSiswa"
-
-	"net/http"
 
 	"github.com/gin-gonic/gin"
 	"gorm.io/gorm"
@@ -20,6 +20,11 @@ type AbsensiTampilData struct {
 	NamaKelas    string `json:"nama_kelas"`
 	Jurusan      string `json:"jurusan"`
 	ImageProfile string `json:"image_profile"`
+	Jenis        string `json:"jenis"`  // masuk | pulang
+	Jam          string `json:"jam"`    // HH:MM:SS (zona sekolah)
+	Status       string `json:"status"` // HADIR
+	JamMasuk     string `json:"jam_masuk"`
+	JamPulang    string `json:"jam_pulang"`
 }
 
 type GetDataAbsensiSiswaStuct struct {
@@ -30,6 +35,28 @@ func GetDataAbsensiSiswa(c *gin.Context) {
 
 }
 
+func tolakAbsensi(c *gin.Context, kode int, pesan string) {
+	c.JSON(kode, gin.H{
+		"success": false,
+		"message": pesan,
+	})
+}
+
+func potongJam(jam *string) string {
+	if jam == nil {
+		return ""
+	}
+	if len(*jam) >= 5 {
+		return (*jam)[:5]
+	}
+	return *jam
+}
+
+// AddAbsensiSiswa mencatat absensi masuk atau pulang lewat pemindaian QR (NIS).
+//
+//	POST /api/absensi   { "nis": "...", "jenis": "masuk" | "pulang" }
+//
+// Hari Minggu dan hari libur tidak ada absensi (HADIR maupun ALPA).
 func AddAbsensiSiswa(c *gin.Context) {
 
 	var request absensisiswa.AddAbsensiValidation
@@ -45,36 +72,54 @@ func AddAbsensiSiswa(c *gin.Context) {
 		return
 	}
 
-	// =====================================================
-	// Validasi status kehadiran
-	// =====================================================
+	jenis := request.Jenis
+	if jenis == "" {
+		jenis = "masuk"
+	}
 
+	// =====================================================
+	// Waktu dan tanggal menurut zona sekolah
+	// =====================================================
+	now := time.Now().In(services.ZonaSekolah())
+	tanggalDB := services.TanggalSekolah(now)
+	jamSekarang := now.Format("15:04:05")
+
+	// =====================================================
+	// Hari Minggu / hari libur: tidak ada absensi
+	// =====================================================
+	libur, alasan, err := services.CekHariLibur(config.DB, tanggalDB)
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{
+			"success": false,
+			"message": "Gagal memeriksa hari libur",
+			"error":   err.Error(),
+		})
+		return
+	}
+	if libur {
+		tolakAbsensi(c, http.StatusBadRequest, "Tidak ada absensi hari ini ("+alasan+")")
+		return
+	}
+
+	// =====================================================
+	// Siswa
+	// =====================================================
 	var siswa models.Siswa
 
 	if err := config.DB.Where("nis = ?", request.Nis).First(&siswa).Error; err != nil {
-		c.JSON(http.StatusNotFound, gin.H{
-			"success": false,
-			"message": "Data siswa tidak ditemukan",
-		})
-
+		tolakAbsensi(c, http.StatusNotFound, "Data siswa tidak ditemukan")
 		return
 	}
 
 	// =====================================================
 	// Cari siswa kelas
 	// =====================================================
-
 	var siswaKelas models.SiswaKelas
 
 	if err := config.DB.Where("siswa_id =?", siswa.Id).First(&siswaKelas).Error; err != nil {
 
 		if err == gorm.ErrRecordNotFound {
-
-			c.JSON(http.StatusNotFound, gin.H{
-				"success": false,
-				"message": "Data siswa kelas tidak ditemukan",
-			})
-
+			tolakAbsensi(c, http.StatusNotFound, "Data siswa kelas tidak ditemukan")
 			return
 		}
 
@@ -87,24 +132,14 @@ func AddAbsensiSiswa(c *gin.Context) {
 		return
 	}
 
-	// =====================================================
-	// Pastikan siswa masih aktif
-	// =====================================================
-
 	if siswaKelas.Status != "aktif" {
-
-		c.JSON(http.StatusBadRequest, gin.H{
-			"success": false,
-			"message": "Siswa tidak berstatus aktif pada kelas ini",
-		})
-
+		tolakAbsensi(c, http.StatusBadRequest, "Siswa tidak berstatus aktif pada kelas ini")
 		return
 	}
 
 	// =====================================================
-	// Cari semester aktif
+	// Semester aktif
 	// =====================================================
-
 	var semester models.Semester
 
 	if err := config.DB.
@@ -113,12 +148,7 @@ func AddAbsensiSiswa(c *gin.Context) {
 		First(&semester).Error; err != nil {
 
 		if err == gorm.ErrRecordNotFound {
-
-			c.JSON(http.StatusBadRequest, gin.H{
-				"success": false,
-				"message": "Semester aktif tidak ditemukan",
-			})
-
+			tolakAbsensi(c, http.StatusBadRequest, "Semester aktif tidak ditemukan")
 			return
 		}
 
@@ -132,74 +162,121 @@ func AddAbsensiSiswa(c *gin.Context) {
 	}
 
 	// =====================================================
-	// Tanggal hari ini
+	// Absensi siswa pada tanggal ini
 	// =====================================================
-
-	now := time.Now()
-
-	tanggalDB := time.Date(
-		now.Year(),
-		now.Month(),
-		now.Day(),
-		0,
-		0,
-		0,
-		0,
-		now.Location(),
-	)
-
-	// Cek absensi hari ini
 	var existing models.AbsensiSiswa
+	ada := true
 
-	err := config.DB.
+	if err := config.DB.
 		Where("siswa_kelas_id = ?", siswaKelas.ID).
 		Where("tanggal = ?", tanggalDB).
-		First(&existing).Error
+		First(&existing).Error; err != nil {
 
-	if err == nil {
-		c.JSON(http.StatusConflict, gin.H{
-			"success": false,
-			"message": "Siswa sudah melakukan absensi pada tanggal ini",
+		if err != gorm.ErrRecordNotFound {
+			c.JSON(http.StatusInternalServerError, gin.H{
+				"success": false,
+				"message": "Gagal memeriksa absensi",
+				"error":   err.Error(),
+			})
+			return
+		}
+		ada = false
+	}
+
+	var kelas models.Kelas
+	if err := config.DB.Where("id = ?", siswaKelas.KelasID).First(&kelas).Error; err != nil {
+		tolakAbsensi(c, http.StatusNotFound, "Data kelas tidak ditemukan")
+		return
+	}
+
+	tampil := AbsensiTampilData{
+		Name:         siswa.Nama,
+		Nis:          siswa.Nis,
+		NamaKelas:    kelas.NamaKelas,
+		Jurusan:      kelas.Jurusan,
+		ImageProfile: siswa.ImageProfile,
+		Jenis:        jenis,
+		Jam:          jamSekarang,
+		Status:       "HADIR",
+	}
+
+	// =====================================================
+	// ABSEN PULANG
+	// =====================================================
+	if jenis == "pulang" {
+
+		if !ada {
+			tolakAbsensi(c, http.StatusNotFound, "Siswa belum absen masuk hari ini")
+			return
+		}
+		if existing.JamMasuk == nil {
+			tolakAbsensi(c, http.StatusBadRequest, "Siswa tidak tercatat hadir hari ini, tidak bisa absen pulang")
+			return
+		}
+		if existing.JamKeluar != nil {
+			tolakAbsensi(c, http.StatusConflict, "Siswa sudah absen pulang pukul "+potongJam(existing.JamKeluar))
+			return
+		}
+
+		if err := config.DB.Model(&models.AbsensiSiswa{}).
+			Where("id = ?", existing.ID).
+			Update("jam_keluar", jamSekarang).Error; err != nil {
+
+			c.JSON(http.StatusInternalServerError, gin.H{
+				"success": false,
+				"message": "Gagal menyimpan absensi pulang",
+				"error":   err.Error(),
+			})
+			return
+		}
+
+		tampil.JamMasuk = potongJam(existing.JamMasuk)
+		tampil.JamPulang = jamSekarang[:5]
+
+		c.JSON(http.StatusOK, gin.H{
+			"success": true,
+			"message": "Absensi pulang berhasil disimpan",
+			"data":    tampil,
 		})
 		return
 	}
 
-	if err != gorm.ErrRecordNotFound {
+	// =====================================================
+	// ABSEN MASUK
+	// =====================================================
+	if ada {
+		if existing.JamMasuk != nil {
+			tolakAbsensi(c, http.StatusConflict, "Siswa sudah absen masuk pukul "+potongJam(existing.JamMasuk))
+		} else {
+			tolakAbsensi(c, http.StatusConflict, "Siswa sudah tercatat tidak hadir (ALPA/izin/sakit) pada tanggal ini")
+		}
+		return
+	}
+
+	var hadir models.StatusKehadiran
+	if err := config.DB.Where("kode = ?", "H").First(&hadir).Error; err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{
 			"success": false,
-			"message": "Gagal memeriksa absensi",
-			"error":   err.Error(),
+			"message": "Status kehadiran HADIR (kode H) tidak ditemukan",
 		})
 		return
 	}
-
-	// =====================================================
-	// Buat data absensi
-	// =====================================================
-	jamMasuk := now
 
 	data := models.AbsensiSiswa{
 		SiswaKelasID:      siswaKelas.ID,
 		SemesterID:        semester.Id,
-		StatusKehadiranID: 1,
+		StatusKehadiranID: hadir.ID,
 		Tanggal:           tanggalDB,
 		Keterangan:        request.Keterangan,
-		JamMasuk:          &jamMasuk,
+		JamMasuk:          &jamSekarang,
 		JamKeluar:         nil,
 	}
-
-	// =====================================================
-	// Simpan absensi
-	// =====================================================
 
 	if err := config.DB.Create(&data).Error; err != nil {
 
 		// Duplicate entry dari unique index
 		if strings.Contains(strings.ToLower(err.Error()), "duplicate") {
-			c.JSON(http.StatusConflict, gin.H{
-				"success": false,
-				"message": "Siswa sudah melakukan absensi pada tanggal ini",
-			})
+			tolakAbsensi(c, http.StatusConflict, "Siswa sudah melakukan absensi pada tanggal ini")
 			return
 		}
 
@@ -211,26 +288,11 @@ func AddAbsensiSiswa(c *gin.Context) {
 		return
 	}
 
-	var kelas models.Kelas
-	if err := config.DB.Model(&kelas).Where("id =?", siswaKelas.KelasID).First(&kelas).Error; err != nil {
-		c.JSON(http.StatusNotFound, gin.H{
-			"success": false,
-			"message": "Data kelas tidak ditemukan",
-		})
-
-		return
-	}
-	dataTampil := AbsensiTampilData{
-		Name:         siswa.Nama,
-		Nis:          siswa.Nis,
-		NamaKelas:    kelas.NamaKelas,
-		Jurusan:      kelas.Jurusan,
-		ImageProfile: siswa.ImageProfile,
-	}
+	tampil.JamMasuk = jamSekarang[:5]
 
 	c.JSON(http.StatusCreated, gin.H{
 		"success": true,
-		"message": "Absensi berhasil disimpan",
-		"data":    dataTampil,
+		"message": "Absensi masuk berhasil disimpan",
+		"data":    tampil,
 	})
 }

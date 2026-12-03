@@ -26,18 +26,20 @@ func (s *AbsensiService) GenerateAlpa() error {
 	// Waktu dan tanggal hari ini
 	// =====================================================
 
-	now := time.Now()
+	tanggalHariIni := TanggalSekolah(time.Now())
 
-	tanggalHariIni := time.Date(
-		now.Year(),
-		now.Month(),
-		now.Day(),
-		0,
-		0,
-		0,
-		0,
-		now.Location(),
-	)
+	// =====================================================
+	// Hari Minggu / hari libur: tidak ada absensi, jadi
+	// tidak ada ALPA
+	// =====================================================
+
+	libur, _, err := CekHariLibur(s.DB, tanggalHariIni)
+	if err != nil {
+		return fmt.Errorf("gagal memeriksa hari libur: %w", err)
+	}
+	if libur {
+		return nil
+	}
 
 	// =====================================================
 	// Cari tahun ajaran aktif

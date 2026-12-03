@@ -9,7 +9,7 @@ type UserCalonSiswa struct {
 	Username    string `json:"username"`
 	Email       string `json:"email"`
 	NomorHp        string `json:"nomor_hp"`
-	Password    string `json:"password"`
+	Password    string `json:"-"` // hash tidak pernah dikirim ke klien
 	CreatedAt   time.Time
 	UpdatedAt   time.Time
 }
