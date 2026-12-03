@@ -14,6 +14,7 @@ Dan untuk mobile app nya saya menggunakan Flutter [link flutter](https://github.
 * Otomatis Semester dan Tahun Ajaran seiring berjalannya semester dan Tahun Pelajaran yang akan datang
 * Absensi Siswa, ketika tidak ada proses input absen maka otomatis dianggap ALPA pada sistem
 * Rekap Absensi per kelas dan semester (`GET /api/absensi/rekap`)
+* Portal siswa (`/api/saya/*`, khusus siswa): ringkasan, jadwal pelajaran, absensi (tanpa Minggu/libur), nilai/raport, dan tagihan milik siswa yang sedang login. Catatan perkembangan guru tidak ditampilkan ke siswa
 * Absensi masuk dan pulang: `POST /api/absensi` dengan `jenis` = `masuk` (default) atau `pulang`. Absen pulang hanya untuk siswa yang sudah absen masuk hari itu
 * Hari Minggu dan hari libur tidak ada absensi (HADIR maupun ALPA): pemindaian ditolak, ALPA otomatis tidak dibuat, dan rekap tidak menghitung tanggal tersebut. Hari libur dikelola lewat `GET/POST/DELETE /api/hari-libur` (migration sudah berisi libur nasional 2026 dan 2027; cuti bersama ditambah manual)
 * Absensi harian dan input manual: `GET /api/absensi/harian?kelas_id=&tanggal=` menampilkan status tiap siswa; `POST /api/absensi/manual` (admin dan wali kelas kelas tersebut) mencatat Sakit (`S`), Izin (`I`), atau Alpa (`A`) pada tanggal yang sudah lewat. HADIR hanya lewat pemindaian QR

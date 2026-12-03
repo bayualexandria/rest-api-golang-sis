@@ -133,6 +133,14 @@ func SetupRoutersAPI(app *gin.Engine) {
 		konten.PUT("/:id", controllers.UpdateKonten)
 		konten.DELETE("/:id", controllers.DeleteKonten)
 
+		// Portal siswa: data milik siswa yang sedang login
+		saya := route.Group("/saya", middleware.AuthMiddleware(), middleware.RoleMiddleware(4))
+		saya.GET("/ringkasan", controllers.GetSayaRingkasan)
+		saya.GET("/jadwal", controllers.GetSayaJadwal)
+		saya.GET("/absensi", controllers.GetSayaAbsensi)
+		saya.GET("/raport", controllers.GetSayaRaport)
+		saya.GET("/pembayaran", controllers.GetSayaPembayaran)
+
 		// Pembayaran siswa (khusus admin)
 		jenisPembayaran := route.Group("/jenis-pembayaran", middleware.AuthMiddleware(), middleware.RoleMiddleware(1))
 		jenisPembayaran.GET("/", controllers.GetJenisPembayaran)

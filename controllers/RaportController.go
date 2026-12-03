@@ -338,6 +338,12 @@ func GetRaportSiswa(c *gin.Context) {
 		return
 	}
 
+	kirimRaportSiswa(c, siswaID, kelasID, semester, true)
+}
+
+// kirimRaportSiswa menghitung dan mengirim raport satu siswa. Catatan
+// perkembangan (catatan internal guru) hanya ikut bila sertakanCatatan true.
+func kirimRaportSiswa(c *gin.Context, siswaID, kelasID uint64, semester models.Semester, sertakanCatatan bool) {
 	kumpulan, errKumpul := kumpulNilaiKelas(kelasID, semester)
 	if errKumpul != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"success": false, "message": "Gagal menghitung raport", "error": errKumpul.Error(), "status": 500})
@@ -393,6 +399,8 @@ func GetRaportSiswa(c *gin.Context) {
 		Joins("JOIN siswa_kelas ON siswa_kelas.id = absensi_siswa.siswa_kelas_id").
 		Joins("JOIN status_kehadiran ON status_kehadiran.id = absensi_siswa.status_kehadiran_id").
 		Where("siswa_kelas.siswa_id = ? AND siswa_kelas.kelas_id = ? AND absensi_siswa.semester_id = ?", siswaID, kelasID, semester.Id).
+		Where("absensi_siswa.tanggal NOT IN (SELECT tanggal FROM hari_libur)").
+		Where(kondisiBukanMinggu("absensi_siswa.tanggal")).
 		Scan(&kehadiran)
 
 	// Catatan perkembangan
@@ -408,6 +416,10 @@ func GetRaportSiswa(c *gin.Context) {
 		Where("catatan_perkembangan.siswa_id = ? AND catatan_perkembangan.semester_id = ?", siswaID, semester.Id).
 		Order("catatan_perkembangan.tanggal DESC, catatan_perkembangan.id DESC").
 		Scan(&catatan)
+
+	if !sertakanCatatan {
+		catatan = []CatatanItem{}
+	}
 
 	predikat := ""
 	if len(mapel) > 0 {
