@@ -1,6 +1,10 @@
 package models
 
-import "time"
+import (
+	"time"
+
+	"gorm.io/gorm"
+)
 
 type DokumenPersyaratanCalonSiswa struct {
 	Id               uint64    `gorm:"primaryKey;autoIncrement" json:"id"`
@@ -11,6 +15,7 @@ type DokumenPersyaratanCalonSiswa struct {
 	DiunggahPada     time.Time `gorm:"not null" json:"diunggah_pada"`
 	CreatedAt        time.Time `json:"created_at"`
 	UpdatedAt        time.Time `json:"updated_at"`
+	DeletedAt gorm.DeletedAt `gorm:"index" json:"-"`
 }
 
 func (DokumenPersyaratanCalonSiswa) TableName() string {

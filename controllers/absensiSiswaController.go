@@ -5,6 +5,7 @@ import (
 	"backend-api/models"
 	"backend-api/services"
 	"net/http"
+	"strconv"
 	"strings"
 	"time"
 
@@ -25,6 +26,9 @@ type AbsensiTampilData struct {
 	Status       string `json:"status"` // HADIR
 	JamMasuk     string `json:"jam_masuk"`
 	JamPulang    string `json:"jam_pulang"`
+
+	Terlambat      bool `json:"terlambat"`
+	MenitTerlambat int  `json:"menit_terlambat"`
 }
 
 type GetDataAbsensiSiswaStuct struct {
@@ -253,11 +257,22 @@ func AddAbsensiSiswa(c *gin.Context) {
 		return
 	}
 
+	// Absen masuk setelah jam masuk sekolah berstatus Terlambat (kode T).
+	kodeStatus := "H"
+	menitTerlambat := 0
+	batas := services.JamMasukSekolah(config.DB)
+	if jamSekarang[:5] > batas {
+		kodeStatus = "T"
+		jamBatas, _ := strconv.Atoi(batas[:2])
+		menitBatas, _ := strconv.Atoi(batas[3:5])
+		menitTerlambat = (now.Hour()*60 + now.Minute()) - (jamBatas*60 + menitBatas)
+	}
+
 	var hadir models.StatusKehadiran
-	if err := config.DB.Where("kode = ?", "H").First(&hadir).Error; err != nil {
+	if err := config.DB.Where("kode = ?", kodeStatus).First(&hadir).Error; err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{
 			"success": false,
-			"message": "Status kehadiran HADIR (kode H) tidak ditemukan",
+			"message": "Status kehadiran kode " + kodeStatus + " tidak ditemukan. Jalankan migration terbaru.",
 		})
 		return
 	}
@@ -290,9 +305,17 @@ func AddAbsensiSiswa(c *gin.Context) {
 
 	tampil.JamMasuk = jamSekarang[:5]
 
+	pesan := "Absensi masuk berhasil disimpan"
+	if kodeStatus == "T" {
+		tampil.Status = "TERLAMBAT"
+		tampil.Terlambat = true
+		tampil.MenitTerlambat = menitTerlambat
+		pesan = "Absensi masuk berhasil disimpan (terlambat " + strconv.Itoa(menitTerlambat) + " menit)"
+	}
+
 	c.JSON(http.StatusCreated, gin.H{
 		"success": true,
-		"message": "Absensi masuk berhasil disimpan",
+		"message": pesan,
 		"data":    tampil,
 	})
 }

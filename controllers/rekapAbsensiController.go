@@ -14,7 +14,8 @@ import (
 type RekapAbsensiSiswa struct {
 	Nis   int    `json:"nis"`
 	Nama  string `json:"nama"`
-	Hadir int    `json:"hadir"`
+	Hadir int    `json:"hadir"` // hari hadir, termasuk yang terlambat
+	Terlambat int `json:"terlambat"` // dari hari hadir, berapa yang terlambat
 	Sakit int    `json:"sakit"`
 	Izin  int    `json:"izin"`
 	Alpa  int    `json:"alpa"`
@@ -136,7 +137,8 @@ func GetRekapAbsensi(c *gin.Context) {
 	err := config.DB.Table("siswa_kelas").
 		Select(`siswa.nis AS nis,
 			siswa.nama AS nama,
-			COALESCE(SUM(CASE WHEN status_kehadiran.kode = 'H' THEN 1 ELSE 0 END), 0) AS hadir,
+			COALESCE(SUM(CASE WHEN status_kehadiran.kode IN ('H', 'T') THEN 1 ELSE 0 END), 0) AS hadir,
+			COALESCE(SUM(CASE WHEN status_kehadiran.kode = 'T' THEN 1 ELSE 0 END), 0) AS terlambat,
 			COALESCE(SUM(CASE WHEN status_kehadiran.kode = 'S' THEN 1 ELSE 0 END), 0) AS sakit,
 			COALESCE(SUM(CASE WHEN status_kehadiran.kode = 'I' THEN 1 ELSE 0 END), 0) AS izin,
 			COALESCE(SUM(CASE WHEN status_kehadiran.kode = 'A' THEN 1 ELSE 0 END), 0) AS alpa,

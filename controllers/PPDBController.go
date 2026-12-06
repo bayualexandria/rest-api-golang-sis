@@ -68,6 +68,7 @@ func GetDataCalonSiswa(c *gin.Context) {
 		Joins("JOIN orang_tua ON user_calon_siswa.username = orang_tua.id_siswa").
 		Joins("JOIN calon_siswa ON user_calon_siswa.username = calon_siswa.id_user_calon_siswa").
 		Joins("JOIN pendaftaran ON user_calon_siswa.username = pendaftaran.nomor_pendaftaran").
+		Where("user_calon_siswa.deleted_at IS NULL AND calon_siswa.deleted_at IS NULL AND pendaftaran.deleted_at IS NULL").
 		Scan(&getData).Error; err != nil {
 		c.JSON(500, gin.H{"message": "Gagal mendapatkan data calon siswa", "status": 500})
 		return

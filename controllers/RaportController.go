@@ -311,7 +311,8 @@ type RaportMapelItem struct {
 }
 
 type KehadiranRaport struct {
-	Hadir int `json:"hadir"`
+	Hadir int `json:"hadir"` // termasuk yang terlambat
+	Terlambat int `json:"terlambat"`
 	Sakit int `json:"sakit"`
 	Izin  int `json:"izin"`
 	Alpa  int `json:"alpa"`
@@ -392,7 +393,8 @@ func kirimRaportSiswa(c *gin.Context, siswaID, kelasID uint64, semester models.S
 	// Kehadiran selama semester
 	var kehadiran KehadiranRaport
 	config.DB.Table("absensi_siswa").
-		Select(`COALESCE(SUM(CASE WHEN status_kehadiran.kode = 'H' THEN 1 ELSE 0 END), 0) AS hadir,
+		Select(`COALESCE(SUM(CASE WHEN status_kehadiran.kode IN ('H', 'T') THEN 1 ELSE 0 END), 0) AS hadir,
+			COALESCE(SUM(CASE WHEN status_kehadiran.kode = 'T' THEN 1 ELSE 0 END), 0) AS terlambat,
 			COALESCE(SUM(CASE WHEN status_kehadiran.kode = 'S' THEN 1 ELSE 0 END), 0) AS sakit,
 			COALESCE(SUM(CASE WHEN status_kehadiran.kode = 'I' THEN 1 ELSE 0 END), 0) AS izin,
 			COALESCE(SUM(CASE WHEN status_kehadiran.kode = 'A' THEN 1 ELSE 0 END), 0) AS alpa`).

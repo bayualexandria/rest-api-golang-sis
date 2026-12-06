@@ -21,7 +21,6 @@ import (
 //
 //   GET  /api/ppdb/pengaturan                     (publik)
 //   PUT  /api/siswa-ppdb/pengaturan               (admin)
-//   POST /api/ppdb/lapor-diri                     (calon siswa)
 //   POST /api/auth/ppdb/forgot-password           (publik)
 //   GET  /api/auth/ppdb/send-reset-password/:email/:token
 // =====================================================================
@@ -185,45 +184,6 @@ func UpdatePengaturanPPDB(c *gin.Context) {
 	}
 
 	c.JSON(200, gin.H{"message": "Pengaturan PPDB berhasil disimpan", "status": 200, "data": ambilPengaturanPPDB()})
-}
-
-// LaporDiriPPDB menyimpan konfirmasi lapor diri calon siswa yang sudah lolos.
-func LaporDiriPPDB(c *gin.Context) {
-	v, _ := c.Get("user")
-	user, ok := v.(models.UserCalonSiswa)
-	if !ok {
-		c.JSON(401, gin.H{"message": "Sesi tidak valid", "status": 401})
-		return
-	}
-
-	var pendaftaran models.Pendaftaran
-	if err := config.DB.Where("nomor_pendaftaran = ?", user.Username).First(&pendaftaran).Error; err != nil {
-		c.JSON(404, gin.H{"message": "Data pendaftaran tidak ditemukan", "status": 404})
-		return
-	}
-	if pendaftaran.StatusKelulusan != "Lulus" {
-		c.JSON(409, gin.H{"message": "Lapor diri hanya untuk calon siswa yang dinyatakan lulus tes seleksi", "status": 409})
-		return
-	}
-	if pendaftaran.LaporDiriAt != nil {
-		c.JSON(200, gin.H{"message": "Lapor diri sudah tercatat", "status": 200, "data": pendaftaran.LaporDiriAt})
-		return
-	}
-
-	p := ambilPengaturanPPDB()
-	if p.BatasLaporDiri != "" && time.Now().Format(formatTanggal) > p.BatasLaporDiri {
-		c.JSON(403, gin.H{"message": "Batas lapor diri sudah berakhir pada " + p.BatasLaporDiri, "status": 403})
-		return
-	}
-
-	sekarang := time.Now()
-	if err := config.DB.Model(&models.Pendaftaran{}).
-		Where("nomor_pendaftaran = ?", user.Username).
-		Update("lapor_diri_at", sekarang).Error; err != nil {
-		c.JSON(500, gin.H{"message": "Gagal menyimpan lapor diri", "status": 500})
-		return
-	}
-	c.JSON(200, gin.H{"message": "Lapor diri berhasil dicatat", "status": 200, "data": sekarang})
 }
 
 // ForgotPasswordPPDB mengirim tautan reset ke email calon siswa. Responsnya

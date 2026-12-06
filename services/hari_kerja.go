@@ -44,3 +44,13 @@ func CekHariLibur(db *gorm.DB, tanggal time.Time) (bool, string, error) {
 	}
 	return false, "", err
 }
+
+// JamMasukSekolah mengembalikan jam masuk sekolah (HH:MM). Absen masuk setelah
+// jam ini berstatus Terlambat. Bila belum diatur, dipakai 07:00.
+func JamMasukSekolah(db *gorm.DB) string {
+	var p models.PengaturanAbsensi
+	if err := db.Where("id = ?", 1).First(&p).Error; err != nil || len(p.JamMasuk) != 5 {
+		return "07:00"
+	}
+	return p.JamMasuk
+}

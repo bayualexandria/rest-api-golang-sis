@@ -2,8 +2,6 @@ package controllers
 
 import (
 	"backend-api/utils"
-	"errors"
-	"log"
 	"net/http"
 
 	"github.com/gin-gonic/gin"
@@ -24,11 +22,6 @@ func verifiedGoogleIdentity(c *gin.Context) (email, id, name string, ok bool) {
 
 	claims, err := utils.VerifyGoogleIDToken(req.Credential)
 	if err != nil {
-		if errors.Is(err, utils.ErrGoogleNotConfigured) {
-			log.Println("Login Google gagal:", err)
-			c.JSON(http.StatusInternalServerError, gin.H{"message": "Login Google belum dikonfigurasi pada server", "status": 500})
-			return "", "", "", false
-		}
 		c.JSON(http.StatusUnauthorized, gin.H{"message": "Verifikasi akun Google gagal", "status": 401})
 		return "", "", "", false
 	}

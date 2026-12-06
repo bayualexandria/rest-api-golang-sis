@@ -21,6 +21,7 @@ func (s StatusKehadiranSeeder) Run(db *gorm.DB) {
 		{NamaStatus: "Sakit", Kode: "S"},
 		{NamaStatus: "Izin", Kode: "I"},
 		{NamaStatus: "Alpa", Kode: "A"},
+		{NamaStatus: "Terlambat", Kode: "T"},
 	}
 	for _, status := range statusKehadiranList {
 		if err := db.Create(&status).Error; err != nil {

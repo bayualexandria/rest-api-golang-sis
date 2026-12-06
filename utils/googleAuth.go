@@ -5,13 +5,14 @@ import (
 	"errors"
 	"net/http"
 	"net/url"
-	"os"
 	"strconv"
 	"time"
 )
 
-// ErrGoogleNotConfigured dikembalikan bila GOOGLE_CLIENT_ID belum diisi di .env.
-var ErrGoogleNotConfigured = errors.New("GOOGLE_CLIENT_ID belum dikonfigurasi di file .env")
+// batasUmurTokenGoogle: ID token hanya diterima bila baru diterbitkan. Login Google
+// dijalankan sepenuhnya oleh frontend (Client ID hanya ada di frontend), jadi token
+// yang lama tidak boleh dipakai ulang.
+const batasUmurTokenGoogle = 10 * time.Minute
 
 // GoogleClaims adalah isi ID token Google yang sudah diverifikasi.
 type GoogleClaims struct {
@@ -22,17 +23,16 @@ type GoogleClaims struct {
 	EmailVerified string `json:"email_verified"`
 	Name          string `json:"name"`
 	Exp           string `json:"exp"`
+	Iat           string `json:"iat"`
 }
 
 // VerifyGoogleIDToken memverifikasi ID token Google ke server Google (tokeninfo),
-// lalu memeriksa audience (client id kita), issuer, status verifikasi email, dan masa berlaku.
+// lalu memeriksa issuer, status verifikasi email, masa berlaku, dan umur token.
+// Audience (client id) tidak diperiksa di backend karena Client ID hanya dikonfigurasi
+// di frontend.
 // Identitas (email, sub, nama) HANYA boleh diambil dari hasil fungsi ini,
 // tidak pernah dari input yang dikirim klien.
 func VerifyGoogleIDToken(idToken string) (*GoogleClaims, error) {
-	clientID := os.Getenv("GOOGLE_CLIENT_ID")
-	if clientID == "" {
-		return nil, ErrGoogleNotConfigured
-	}
 	if idToken == "" {
 		return nil, errors.New("token Google kosong")
 	}
@@ -53,9 +53,6 @@ func VerifyGoogleIDToken(idToken string) (*GoogleClaims, error) {
 		return nil, errors.New("respons Google tidak dapat dibaca")
 	}
 
-	if claims.Aud != clientID {
-		return nil, errors.New("token Google bukan untuk aplikasi ini")
-	}
 	if claims.Iss != "accounts.google.com" && claims.Iss != "https://accounts.google.com" {
 		return nil, errors.New("penerbit token Google tidak valid")
 	}
@@ -66,6 +63,10 @@ func VerifyGoogleIDToken(idToken string) (*GoogleClaims, error) {
 	exp, err := strconv.ParseInt(claims.Exp, 10, 64)
 	if err != nil || time.Now().Unix() >= exp {
 		return nil, errors.New("token Google sudah kedaluwarsa")
+	}
+	iat, err := strconv.ParseInt(claims.Iat, 10, 64)
+	if err != nil || time.Since(time.Unix(iat, 0)) > batasUmurTokenGoogle {
+		return nil, errors.New("token Google sudah terlalu lama, silakan login ulang")
 	}
 	if claims.Email == "" || claims.Sub == "" {
 		return nil, errors.New("data akun Google tidak lengkap")

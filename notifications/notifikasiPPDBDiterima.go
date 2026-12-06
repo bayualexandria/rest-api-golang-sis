@@ -15,7 +15,7 @@ func NotifikasiPPDBDiterima(to, name, nis string) error {
 	if loginURL == "" {
 		loginURL = "https://sis.dev-coding.web.id"
 	}
-	loginURL += "/login"
+	loginURL += "/login-siswa"
 
 	email := mailers.WelcomeMail{
 		To:          to,

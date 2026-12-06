@@ -60,8 +60,9 @@ type SayaAbsensiItem struct {
 }
 
 type SayaAbsensiRingkas struct {
-	Hadir int `json:"hadir"`
-	Sakit int `json:"sakit"`
+	Hadir     int `json:"hadir"` // termasuk yang terlambat
+	Terlambat int `json:"terlambat"`
+	Sakit     int `json:"sakit"`
 	Izin  int `json:"izin"`
 	Alpa  int `json:"alpa"`
 	Total int `json:"total"`
@@ -98,6 +99,9 @@ func ambilAbsensiSaya(siswaKelasID, semesterID uint64, awal, akhir *time.Time) (
 		switch it.Kode {
 		case "H":
 			ringkas.Hadir++
+		case "T":
+			ringkas.Hadir++
+			ringkas.Terlambat++
 		case "S":
 			ringkas.Sakit++
 		case "I":
@@ -114,7 +118,7 @@ type SayaPembayaranRingkas struct {
 	Lunas      int     `json:"lunas"`
 	Cicil      int     `json:"cicil"`
 	BelumLunas int     `json:"belum_lunas"`
-	TotalBelum float64 `json:"total_belum_lunas"` // jumlah nominal tagihan yang belum lunas
+	TotalBelum float64 `json:"total_belum_lunas"` // total sisa tagihan yang belum dibayar
 }
 
 func ambilPembayaranSaya(siswaID uint64) ([]PembayaranItem, SayaPembayaranRingkas, error) {
@@ -132,6 +136,7 @@ func ambilPembayaranSaya(siswaID uint64) ([]PembayaranItem, SayaPembayaranRingka
 			tahun_ajaran.nama_tahun AS nama_tahun,
 			pembayaran_siswa.tanggal_pembayaran,
 			pembayaran_siswa.nominal,
+			`+sqlDibayar+` AS dibayar,
 			pembayaran_siswa.status,
 			COALESCE(pembayaran_siswa.keterangan, '') AS keterangan`).
 		Joins("JOIN siswa ON siswa.id = pembayaran_siswa.siswa_id").
@@ -143,16 +148,17 @@ func ambilPembayaranSaya(siswaID uint64) ([]PembayaranItem, SayaPembayaranRingka
 		return nil, ringkas, err
 	}
 
+	lengkapiPembayaran(data)
 	for _, p := range data {
 		switch p.Status {
 		case "lunas":
 			ringkas.Lunas++
 		case "cicil":
 			ringkas.Cicil++
-			ringkas.TotalBelum += p.Nominal
+			ringkas.TotalBelum += p.Sisa
 		default:
 			ringkas.BelumLunas++
-			ringkas.TotalBelum += p.Nominal
+			ringkas.TotalBelum += p.Sisa
 		}
 	}
 	return data, ringkas, nil
@@ -311,11 +317,67 @@ func GetSayaPembayaran(c *gin.Context) {
 		return
 	}
 
+	// Tautan pembayaran Midtrans yang masih berlaku, supaya siswa bisa melanjutkan.
+	if len(data) > 0 {
+		ids := make([]uint64, 0, len(data))
+		for _, d := range data {
+			ids = append(ids, d.Id)
+		}
+		var pending []models.PembayaranOnline
+		config.DB.Where("pembayaran_id IN ? AND status = ? AND expires_at > ?", ids, "pending", time.Now()).
+			Order("id ASC").Find(&pending)
+		tautan := map[uint64]models.PembayaranOnline{}
+		for _, p := range pending {
+			tautan[p.PembayaranId] = p
+		}
+		for i := range data {
+			if o, ada := tautan[data[i].Id]; ada {
+				data[i].OnlineUrl = o.RedirectUrl
+				data[i].OnlineOrderId = o.OrderId
+			}
+		}
+	}
+
 	c.JSON(http.StatusOK, gin.H{
-		"success": true,
-		"message": "Data pembayaran berhasil ditampilkan",
-		"data":    data,
-		"ringkas": ringkas,
-		"status":  200,
+		"success":        true,
+		"message":        "Data pembayaran berhasil ditampilkan",
+		"data":           data,
+		"ringkas":        ringkas,
+		"midtrans_aktif": midtransAktif(),
+		"status":         200,
+	})
+}
+
+// GetSayaProfil memberi data singkat siswa untuk header dan halaman akun.
+func GetSayaProfil(c *gin.Context) {
+	user, ok := currentUser(c)
+	if !ok {
+		c.JSON(http.StatusUnauthorized, gin.H{"success": false, "message": "Unauthorized!", "status": 401})
+		return
+	}
+	if user.StatusId != 4 {
+		c.JSON(http.StatusForbidden, gin.H{"success": false, "message": "Halaman ini khusus siswa", "status": 403})
+		return
+	}
+
+	var siswa models.Siswa
+	if err := config.DB.Where("nis = ?", user.Username).First(&siswa).Error; err != nil {
+		c.JSON(http.StatusNotFound, gin.H{"success": false, "message": "Data siswa tidak ditemukan", "status": 404})
+		return
+	}
+
+	c.JSON(http.StatusOK, gin.H{
+		"data": gin.H{
+			"name":             user.Name,
+			"email":            user.Email,
+			"nis":              siswa.Nis,
+			"jenis_kelamin":    siswa.JenisKelamin,
+			"no_hp":            siswa.NoHp,
+			"alamat":           siswa.Alamat,
+			"image_profile":    siswa.ImageProfile,
+			"status_user_name": "Siswa",
+			"status_id":        user.StatusId,
+		},
+		"status": 200,
 	})
 }

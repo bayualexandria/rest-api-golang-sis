@@ -150,3 +150,28 @@ func pindahkanKeDataSiswa(tx *gorm.DB, username string) (hasilPindahSiswa, error
 	hasil.Email = email
 	return hasil, nil
 }
+
+// arsipkanDataPPDB menyembunyikan (soft delete) data PPDB calon siswa yang
+// sudah lulus dan menjadi siswa: akun PPDB, formulir, dokumen persyaratan, dan
+// pendaftaran. Data orang tua tidak ikut karena sudah dihubungkan ke siswa lewat
+// siswa_orang_tua. Sesi login PPDB lama juga dikeluarkan.
+func arsipkanDataPPDB(tx *gorm.DB, username string) error {
+	if err := tx.Where("tokenable_id = ? AND tokenable_type = ?", username, "UserCalonSiswa").
+		Delete(&models.PersonalAccessToken{}).Error; err != nil {
+		return err
+	}
+	if err := tx.Where("id_user_calon_siswa = ?", username).
+		Delete(&models.DokumenPersyaratanCalonSiswa{}).Error; err != nil {
+		return err
+	}
+	if err := tx.Where("id_user_calon_siswa = ?", username).
+		Delete(&models.CalonSiswa{}).Error; err != nil {
+		return err
+	}
+	if err := tx.Where("nomor_pendaftaran = ?", username).
+		Delete(&models.Pendaftaran{}).Error; err != nil {
+		return err
+	}
+	return tx.Where("username = ?", username).
+		Delete(&models.UserCalonSiswa{}).Error
+}

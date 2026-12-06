@@ -387,6 +387,21 @@ func LoginPPDB(c *gin.Context) {
 	var userCalonSiswa models.UserCalonSiswa
 
 	if err := config.DB.Where("username = ? ", input.Username).First(&userCalonSiswa).Error; err != nil {
+		// Akun PPDB yang sudah lulus diarsipkan. Beri tahu NIS-nya, tetapi hanya
+		// bila password benar agar NIS tidak bocor.
+		var arsip models.UserCalonSiswa
+		if errArsip := config.DB.Unscoped().Where("username = ? AND deleted_at IS NOT NULL", input.Username).First(&arsip).Error; errArsip == nil &&
+			utils.CheckPasswordHash(input.Password, arsip.Password) {
+			var daftar models.Pendaftaran
+			if config.DB.Unscoped().Where("nomor_pendaftaran = ? AND nis_siswa IS NOT NULL", input.Username).First(&daftar).Error == nil && daftar.NisSiswa != nil {
+				catatAuditLogin(c, input.Username, "ppdb", false, "Sudah lulus, akun PPDB diarsipkan")
+				c.JSON(403, gin.H{
+					"message": "Selamat, Anda dinyatakan lulus dan sudah menjadi siswa. Akun PPDB ini sudah ditutup. Masuk di halaman login siswa dengan NIS " + strconv.FormatUint(*daftar.NisSiswa, 10) + " dan password yang sama.",
+					"status":  403,
+				})
+				return
+			}
+		}
 		catatAuditLogin(c, input.Username, "ppdb", false, "Username belum terdaftar")
 		c.JSON(403, gin.H{"message": "Username belum terdaftar", "status": 403})
 		return

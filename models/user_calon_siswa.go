@@ -2,6 +2,8 @@ package models
 
 import (
 	"time"
+
+	"gorm.io/gorm"
 )
 
 type UserCalonSiswa struct {
@@ -12,6 +14,7 @@ type UserCalonSiswa struct {
 	Password    string `json:"-"` // hash tidak pernah dikirim ke klien
 	CreatedAt   time.Time
 	UpdatedAt   time.Time
+	DeletedAt gorm.DeletedAt `gorm:"index" json:"-"`
 }
 
 func (UserCalonSiswa) TableName() string {

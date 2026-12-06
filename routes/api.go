@@ -19,6 +19,7 @@ func SetupRoutersAPI(app *gin.Engine) {
 		authRoute := route.Group("auth", middleware.RateLimit(30, time.Minute))
 		authRoute.POST("/login-admin", controllers.LoginUserAdmin)
 		authRoute.POST("/login", controllers.LoginUser)
+		authRoute.POST("/login-siswa", controllers.LoginUser)
 		authRoute.POST("/ppdb/login", controllers.LoginPPDB)
 		authRoute.POST("/ppdb/register", controllers.RegisterPPDB)
 		authRoute.GET("/verify/:email/:token", controllers.VerifyEmail)
@@ -43,6 +44,8 @@ func SetupRoutersAPI(app *gin.Engine) {
 		route.GET("/absensi/rekap", middleware.AuthMiddleware(), middleware.RoleMiddleware(1, 2, 3), controllers.GetRekapAbsensi)
 		route.GET("/absensi/harian", middleware.AuthMiddleware(), middleware.RoleMiddleware(1, 2), controllers.GetAbsensiHarian)
 		route.POST("/absensi/manual", middleware.AuthMiddleware(), middleware.RoleMiddleware(1, 2), controllers.SetAbsensiManual)
+		route.GET("/absensi/pengaturan", middleware.AuthMiddleware(), middleware.RoleMiddleware(1, 2, 3), controllers.GetPengaturanAbsensi)
+		route.PUT("/absensi/pengaturan", middleware.AuthMiddleware(), middleware.RoleMiddleware(1), controllers.UpdatePengaturanAbsensi)
 		route.GET("/absensi/status-hari", middleware.AuthMiddleware(), middleware.RoleMiddleware(1, 2, 3), controllers.GetStatusHariAbsensi)
 		route.GET("/hari-libur", middleware.AuthMiddleware(), middleware.RoleMiddleware(1, 2, 3), controllers.GetHariLibur)
 		route.POST("/hari-libur", middleware.AuthMiddleware(), middleware.RoleMiddleware(1), controllers.AddHariLibur)
@@ -133,13 +136,19 @@ func SetupRoutersAPI(app *gin.Engine) {
 		konten.PUT("/:id", controllers.UpdateKonten)
 		konten.DELETE("/:id", controllers.DeleteKonten)
 
+		// Notifikasi pembayaran dari Midtrans (diverifikasi lewat tanda tangan)
+		route.POST("/midtrans/notification", controllers.MidtransNotification)
+
 		// Portal siswa: data milik siswa yang sedang login
 		saya := route.Group("/saya", middleware.AuthMiddleware(), middleware.RoleMiddleware(4))
+		saya.GET("/profil", controllers.GetSayaProfil)
 		saya.GET("/ringkasan", controllers.GetSayaRingkasan)
 		saya.GET("/jadwal", controllers.GetSayaJadwal)
 		saya.GET("/absensi", controllers.GetSayaAbsensi)
 		saya.GET("/raport", controllers.GetSayaRaport)
 		saya.GET("/pembayaran", controllers.GetSayaPembayaran)
+		saya.POST("/pembayaran/:id/online", controllers.BayarOnlineSaya)
+		saya.POST("/pembayaran/online/:orderId/sinkron", controllers.SinkronOnlineSaya)
 
 		// Pembayaran siswa (khusus admin)
 		jenisPembayaran := route.Group("/jenis-pembayaran", middleware.AuthMiddleware(), middleware.RoleMiddleware(1))
@@ -150,6 +159,11 @@ func SetupRoutersAPI(app *gin.Engine) {
 		pembayaran := route.Group("/pembayaran", middleware.AuthMiddleware(), middleware.RoleMiddleware(1))
 		pembayaran.GET("/", controllers.GetPembayaran)
 		pembayaran.POST("/", controllers.AddPembayaran)
+		pembayaran.POST("/kelas", controllers.TagihanKelas)
+		pembayaran.POST("/:id/bayar", controllers.BayarPembayaran)
+		pembayaran.GET("/:id/cicilan", controllers.GetCicilanPembayaran)
+		pembayaran.DELETE("/cicilan/:id", controllers.DeleteCicilanPembayaran)
+		pembayaran.GET("/cicilan/:id/kuitansi", controllers.GetKuitansiCicilan)
 		pembayaran.PUT("/:id", controllers.UpdatePembayaran)
 		pembayaran.DELETE("/:id", controllers.DeletePembayaran)
 
@@ -209,7 +223,6 @@ func SetupRoutersAPI(app *gin.Engine) {
 		ppdb.GET("/pendaftaran/:username", middleware.AuthMiddlewarePPDB(), controllers.GetDataPendaftaranByUsername)
 		ppdb.GET("/dokumen-persyaratan/:username", middleware.AuthMiddlewarePPDB(), controllers.GetDokumenPersyaratanCalonSiswa)
 		ppdb.POST("/formulir", middleware.AuthMiddlewarePPDB(), controllers.AddDataCalonSiswa)
-		ppdb.POST("/lapor-diri", middleware.AuthMiddlewarePPDB(), controllers.LaporDiriPPDB)
 		ppdb.GET("/pengaturan", controllers.GetPengaturanPPDB)
 		// Pemriksa
 

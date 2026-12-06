@@ -14,6 +14,10 @@ Dan untuk mobile app nya saya menggunakan Flutter [link flutter](https://github.
 * Otomatis Semester dan Tahun Ajaran seiring berjalannya semester dan Tahun Pelajaran yang akan datang
 * Absensi Siswa, ketika tidak ada proses input absen maka otomatis dianggap ALPA pada sistem
 * Rekap Absensi per kelas dan semester (`GET /api/absensi/rekap`)
+* Pembayaran: admin membuat tagihan per siswa atau per kelas (`POST /api/pembayaran/`, `/api/pembayaran/kelas`), mencatat pembayaran yang boleh dicicil (`POST /api/pembayaran/:id/bayar`), membatalkan pembayaran, dan mencetak kuitansi (`GET /api/pembayaran/cicilan/:id/kuitansi`). Status lunas/cicil/belum lunas dihitung otomatis dari total pembayaran. Tagihan lama berstatus lunas dibuatkan pembayaran penuh oleh migration; tagihan lama berstatus cicil perlu dicatat ulang cicilannya
+* Pembayaran online (Midtrans Snap): siswa membayar sisa tagihan dari portal (`POST /api/saya/pembayaran/:id/online`). Isi `MIDTRANS_SERVER_KEY` dan `MIDTRANS_IS_PRODUCTION` di `.env`, lalu atur **Payment Notification URL** di dashboard Midtrans (Settings > Configuration) ke `{APP_URL}/api/midtrans/notification`. Notifikasi diverifikasi tanda tangannya dan statusnya diambil ulang dari API Midtrans sebelum pembayaran dicatat sebagai cicilan bermetode `midtrans`. Refund tidak membatalkan cicilan secara otomatis; tangani manual lewat menu Pembayaran
+* Absensi terlambat: absen masuk setelah jam masuk sekolah (default 07:00, diatur lewat `PUT /api/absensi/pengaturan`) berstatus Terlambat (kode T). Terlambat tetap dihitung hadir di rekap dan raport
+* Login siswa: `POST /api/auth/login-siswa` (halaman `/login-siswa`), terpisah dari login admin, guru, dan wali kelas
 * Portal siswa (`/api/saya/*`, khusus siswa): ringkasan, jadwal pelajaran, absensi (tanpa Minggu/libur), nilai/raport, dan tagihan milik siswa yang sedang login. Catatan perkembangan guru tidak ditampilkan ke siswa
 * Absensi masuk dan pulang: `POST /api/absensi` dengan `jenis` = `masuk` (default) atau `pulang`. Absen pulang hanya untuk siswa yang sudah absen masuk hari itu
 * Hari Minggu dan hari libur tidak ada absensi (HADIR maupun ALPA): pemindaian ditolak, ALPA otomatis tidak dibuat, dan rekap tidak menghitung tanggal tersebut. Hari libur dikelola lewat `GET/POST/DELETE /api/hari-libur` (migration sudah berisi libur nasional 2026 dan 2027; cuti bersama ditambah manual)
@@ -21,7 +25,7 @@ Dan untuk mobile app nya saya menggunakan Flutter [link flutter](https://github.
 * Audit login: setiap percobaan login (admin/guru, siswa, PPDB, Google) dicatat dan bisa dilihat admin lewat `GET /api/audit-login` (filter tipe, status, username, tanggal). Jalankan migration terbaru agar tabel `audit_login` terbentuk
 * PPDB (alur seleksi): `status_verifikasi` hanya untuk verifikasi berkas, data diri, dan data orang tua (`PATCH /api/siswa-ppdb/pendaftaran/:username`). Setelah `Diverifikasi`, `status_kelulusan` menjadi `Proses` (menunggu tes tatap muka). Hasil tes ditetapkan admin lewat `PATCH /api/siswa-ppdb/kelulusan/:username`: `Lulus` memindahkan data calon siswa ke data siswa (akun siswa, NIS format tahun+4 digit, relasi orang tua) dan mengirim email pemberitahuan; `Tidak_lulus` menghentikan alur di tahap Tes Seleksi / Wawancara. Jalankan migration terbaru (kolom `pendaftaran.nis_siswa`)
 * PPDB (jadwal): admin mengatur tahun ajaran, periode pendaftaran, tanggal/jam/lokasi tes, pengumuman, dan batas lapor diri lewat `PUT /api/siswa-ppdb/pengaturan`; data publiknya di `GET /api/ppdb/pengaturan`. Di luar periode pendaftaran, pembuatan akun dan pengisian formulir ditolak
-* PPDB (lapor diri): `POST /api/ppdb/lapor-diri` menyimpan konfirmasi lapor diri calon siswa yang lulus tes seleksi
+* PPDB (arsip): saat calon siswa ditetapkan `Lulus`, data PPDB-nya (akun, formulir, dokumen, pendaftaran) di-soft-delete dan tidak muncul lagi di daftar PPDB; data orang tua tetap karena sudah dihubungkan ke siswa. Calon siswa yang sudah lulus melihat pesan berisi NIS saat mencoba login PPDB
 * PPDB (lupa sandi): `POST /api/auth/ppdb/forgot-password` mengirim tautan reset ke email calon siswa
 * PPDB (keamanan): calon siswa hanya bisa membaca dan mengisi data miliknya sendiri, dan hash password tidak lagi ikut terkirim di respons API
 
@@ -148,7 +152,7 @@ Contoh respons:
 ## Catatan Keamanan (perubahan terbaru)
 
 * **Login Google** kini `POST /api/auth/google/admin` dan `POST /api/auth/google/siswa` dengan body `{"credential": "<ID token Google>"}`.
-  Server memverifikasi token ke Google dan memeriksa `aud` (wajib set `GOOGLE_CLIENT_ID` di `.env`), `iss`, `email_verified`, dan masa berlaku.
+  Client ID Google hanya dikonfigurasi di frontend (tidak ada `GOOGLE_CLIENT_ID` di backend). Server memverifikasi token ke Google dan memeriksa `iss`, `email_verified`, masa berlaku, dan umur token (maksimal 10 menit). Audience (`aud`) tidak diperiksa.
   Route lama `GET /api/login-admin/google/:email/:idGoogle/:nameGoogle` dan `GET /api/login/google/...` **dihapus** karena tidak memverifikasi apa pun.
   Aplikasi mobile (Flutter) harus diubah agar mengirim ID token ke endpoint baru.
 * `DELETE /api/access-token/:username` kini wajib login dan hanya boleh mencabut token milik sendiri; isi token tidak lagi dikembalikan.

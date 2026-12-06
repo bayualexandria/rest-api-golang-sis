@@ -1,6 +1,10 @@
 package models
 
-import "time"
+import (
+	"time"
+
+	"gorm.io/gorm"
+)
 
 type Pendaftaran struct {
 	Id                 uint64    `gorm:"primaryKey;autoIncrement" json:"id"`
@@ -16,6 +20,7 @@ type Pendaftaran struct {
 	LaporDiriAt        *time.Time `json:"lapor_diri_at"`
 	CreatedAt          time.Time `json:"created_at"`
 	UpdatedAt          time.Time `json:"updated_at"`
+	DeletedAt gorm.DeletedAt `gorm:"index" json:"-"`
 }
 
 func (Pendaftaran) TableName() string {

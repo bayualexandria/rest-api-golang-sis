@@ -75,10 +75,14 @@ func UpdateKelulusanPPDB(c *gin.Context) {
 			return err
 		}
 		hasil = h
-		return tx.Model(&models.Pendaftaran{}).Where("nomor_pendaftaran = ?", username).Updates(map[string]interface{}{
+		if err := tx.Model(&models.Pendaftaran{}).Where("nomor_pendaftaran = ?", username).Updates(map[string]interface{}{
 			"status_kelulusan": "Lulus",
 			"nis_siswa":        hasil.Nis,
-		}).Error
+		}).Error; err != nil {
+			return err
+		}
+		// Data PPDB yang sudah lulus diarsipkan (soft delete).
+		return arsipkanDataPPDB(tx, username)
 	})
 	if err != nil {
 		var pesan errPPDB
@@ -101,7 +105,7 @@ func UpdateKelulusanPPDB(c *gin.Context) {
 
 	c.JSON(200, gin.H{
 		"success": true,
-		"message": "Calon siswa dinyatakan lulus dan data berhasil dipindahkan ke data siswa dengan NIS " + nisStr,
+		"message": "Calon siswa dinyatakan lulus. Data dipindahkan ke data siswa dengan NIS " + nisStr + " dan data PPDB diarsipkan (soft delete)",
 		"nis":     hasil.Nis,
 		"status":  200,
 	})
