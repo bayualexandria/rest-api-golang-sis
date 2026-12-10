@@ -1,6 +1,8 @@
 .env
 .env.*
 !.env.example
+app
+app.exe
 .env copy
 /storage/guru
 /storage/siswa
