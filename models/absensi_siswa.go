@@ -17,6 +17,7 @@ type AbsensiSiswa struct {
 	StatusKehadiranID uint64 `gorm:"not null;index" json:"status_kehadiran_id"`
 
 	Keterangan *string `gorm:"type:text" json:"keterangan"`
+	Lampiran          *string   `gorm:"size:255" json:"-"` // path surat sakit/izin (folder privat)
 
 	JamMasuk *string `gorm:"type:time" json:"jam_masuk"` // HH:MM:SS
 

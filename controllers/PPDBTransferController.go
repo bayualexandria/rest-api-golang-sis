@@ -130,6 +130,10 @@ func pindahkanKeDataSiswa(tx *gorm.DB, username string) (hasilPindahSiswa, error
 	if err := tx.Create(&siswa).Error; err != nil {
 		return hasil, err
 	}
+	// Siswa baru dari PPDB berstatus Aktif (id 1 pada tabel status_siswa).
+	if err := tx.Table("siswa").Where("id = ?", siswa.Id).Update("status_siswa_id", 1).Error; err != nil {
+		return hasil, err
+	}
 
 	if adaOrangTua {
 		now := time.Now()

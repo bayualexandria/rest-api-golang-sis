@@ -51,6 +51,8 @@ func siswaSaya(c *gin.Context) (models.Siswa, models.SiswaKelas, bool) {
 }
 
 type SayaAbsensiItem struct {
+	Id          uint64    `json:"id"`
+	AdaLampiran bool      `json:"ada_lampiran"`
 	Tanggal    time.Time `json:"tanggal"`
 	Kode       string    `json:"kode"`
 	NamaStatus string    `json:"nama_status"`
@@ -75,7 +77,9 @@ func ambilAbsensiSaya(siswaKelasID, semesterID uint64, awal, akhir *time.Time) (
 	var ringkas SayaAbsensiRingkas
 
 	q := config.DB.Table("absensi_siswa").
-		Select(`absensi_siswa.tanggal AS tanggal,
+		Select(`absensi_siswa.id AS id,
+			CASE WHEN absensi_siswa.lampiran IS NULL THEN 0 ELSE 1 END AS ada_lampiran,
+			absensi_siswa.tanggal AS tanggal,
 			status_kehadiran.kode AS kode,
 			status_kehadiran.nama_status AS nama_status,
 			absensi_siswa.jam_masuk AS jam_masuk,

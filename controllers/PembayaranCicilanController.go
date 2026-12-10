@@ -321,6 +321,10 @@ func GetKuitansiCicilan(c *gin.Context) {
 			"sisa":            sisa,
 			"status":          statusTagihan(row.Nominal, terbayar),
 			"nama_sekolah":    sekolah.NamaSekolah,
+			"alamat_sekolah":  sekolah.Alamat,
+			"telp_sekolah":    sekolah.NoTelp,
+			"email_sekolah":   sekolah.Email,
+			"logo_sekolah":    sekolah.ImageProfile,
 		},
 		"status": 200,
 	})

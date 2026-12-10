@@ -46,6 +46,7 @@ func SetupRoutersAPI(app *gin.Engine) {
 		route.POST("/absensi/manual", middleware.AuthMiddleware(), middleware.RoleMiddleware(1, 2), controllers.SetAbsensiManual)
 		route.GET("/absensi/pengaturan", middleware.AuthMiddleware(), middleware.RoleMiddleware(1, 2, 3), controllers.GetPengaturanAbsensi)
 		route.PUT("/absensi/pengaturan", middleware.AuthMiddleware(), middleware.RoleMiddleware(1), controllers.UpdatePengaturanAbsensi)
+		route.GET("/absensi/lampiran/:id", middleware.AuthMiddleware(), middleware.RoleMiddleware(1, 2, 4), controllers.GetLampiranAbsensi)
 		route.GET("/absensi/status-hari", middleware.AuthMiddleware(), middleware.RoleMiddleware(1, 2, 3), controllers.GetStatusHariAbsensi)
 		route.GET("/hari-libur", middleware.AuthMiddleware(), middleware.RoleMiddleware(1, 2, 3), controllers.GetHariLibur)
 		route.POST("/hari-libur", middleware.AuthMiddleware(), middleware.RoleMiddleware(1), controllers.AddHariLibur)
@@ -79,6 +80,8 @@ func SetupRoutersAPI(app *gin.Engine) {
 		siswa.GET("/user/:username", middleware.AuthMiddleware(), middleware.RoleMiddleware(1), controllers.GetDataSiswaByNIS)
 		siswa.POST("/", middleware.AuthMiddleware(), middleware.RoleMiddleware(1), controllers.AddSiswa)
 		siswa.PATCH("/:nis", middleware.AuthMiddleware(), middleware.RoleMiddleware(1, 4), controllers.UpdateSiswa)
+		siswa.PATCH("/:nis/status", middleware.AuthMiddleware(), middleware.RoleMiddleware(1), controllers.UpdateStatusSiswa)
+		route.GET("/status-siswa", middleware.AuthMiddleware(), middleware.RoleMiddleware(1, 2, 3), controllers.GetStatusSiswa)
 		siswa.DELETE("/:nis", middleware.AuthMiddleware(), middleware.RoleMiddleware(1), controllers.DeleteSiswa)
 
 		// Siswa Kelas
@@ -147,6 +150,7 @@ func SetupRoutersAPI(app *gin.Engine) {
 		saya.GET("/absensi", controllers.GetSayaAbsensi)
 		saya.GET("/raport", controllers.GetSayaRaport)
 		saya.GET("/pembayaran", controllers.GetSayaPembayaran)
+		saya.POST("/absensi/izin", controllers.AjukanIzinSaya)
 		saya.POST("/pembayaran/:id/online", controllers.BayarOnlineSaya)
 		saya.POST("/pembayaran/online/:orderId/sinkron", controllers.SinkronOnlineSaya)
 

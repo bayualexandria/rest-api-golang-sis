@@ -4,3 +4,6 @@
 .env copy
 /storage/guru
 /storage/siswa
+
+# Surat sakit/izin (berkas privat)
+/storage_private

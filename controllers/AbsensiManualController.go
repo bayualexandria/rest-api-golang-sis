@@ -4,6 +4,7 @@ import (
 	"backend-api/config"
 	"backend-api/models"
 	"backend-api/services"
+	"errors"
 	"net/http"
 	"strconv"
 	"strings"
@@ -33,6 +34,8 @@ type AbsensiHarianItem struct {
 	JamMasuk     *string `json:"jam_masuk"`
 	JamKeluar    *string `json:"jam_keluar"`
 	Keterangan   *string `json:"keterangan"`
+	AbsensiId    *uint64 `json:"absensi_id"`
+	AdaLampiran  bool    `json:"ada_lampiran"`
 }
 
 func parseTanggalAbsensi(raw string) (time.Time, bool) {
@@ -90,7 +93,9 @@ func GetAbsensiHarian(c *gin.Context) {
 			status_kehadiran.nama_status AS nama_status,
 			absensi_siswa.jam_masuk AS jam_masuk,
 			absensi_siswa.jam_keluar AS jam_keluar,
-			absensi_siswa.keterangan AS keterangan`).
+			absensi_siswa.keterangan AS keterangan,
+			absensi_siswa.id AS absensi_id,
+			CASE WHEN absensi_siswa.lampiran IS NULL THEN 0 ELSE 1 END AS ada_lampiran`).
 		Joins("JOIN siswa ON siswa.id = siswa_kelas.siswa_id").
 		Joins("LEFT JOIN absensi_siswa ON absensi_siswa.siswa_kelas_id = siswa_kelas.id AND absensi_siswa.tanggal = ?", tanggal).
 		Joins("LEFT JOIN status_kehadiran ON status_kehadiran.id = absensi_siswa.status_kehadiran_id").
@@ -116,15 +121,18 @@ func GetAbsensiHarian(c *gin.Context) {
 }
 
 type absensiManualRequest struct {
-	SiswaKelasID uint64 `json:"siswa_kelas_id" binding:"required"`
-	Tanggal      string `json:"tanggal" binding:"required"`
-	Status       string `json:"status" binding:"required,oneof=S I A"`
-	Keterangan   string `json:"keterangan"`
+	SiswaKelasID uint64 `json:"siswa_kelas_id" form:"siswa_kelas_id" binding:"required"`
+	Tanggal      string `json:"tanggal" form:"tanggal" binding:"required"`
+	Status       string `json:"status" form:"status" binding:"required,oneof=S I A"`
+	Keterangan   string `json:"keterangan" form:"keterangan"`
 }
 
+// SetAbsensiManual mencatat Sakit, Izin, atau Alpa. Permintaan boleh JSON atau
+// multipart (untuk surat). Sakit wajib melampirkan surat (PDF, JPG, PNG); Izin
+// boleh dengan atau tanpa surat.
 func SetAbsensiManual(c *gin.Context) {
 	var req absensiManualRequest
-	if err := c.ShouldBindJSON(&req); err != nil {
+	if err := c.ShouldBind(&req); err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"success": false, "message": "Siswa, tanggal, dan status (S, I, atau A) wajib diisi", "status": 400})
 		return
 	}
@@ -191,45 +199,84 @@ func SetAbsensiManual(c *gin.Context) {
 	}
 
 	var existing models.AbsensiSiswa
-	err = config.DB.
+	errCari := config.DB.
 		Where("siswa_kelas_id = ?", siswaKelas.ID).
 		Where("tanggal = ?", tanggal).
 		First(&existing).Error
+	ada := errCari == nil
+	if errCari != nil && errCari != gorm.ErrRecordNotFound {
+		c.JSON(http.StatusInternalServerError, gin.H{"success": false, "message": "Gagal memeriksa absensi", "error": errCari.Error(), "status": 500})
+		return
+	}
+	if ada && existing.JamMasuk != nil {
+		c.JSON(http.StatusConflict, gin.H{"success": false, "message": "Siswa tercatat hadir lewat pemindaian (masuk pukul " + potongJam(existing.JamMasuk) + "), tidak bisa diubah", "status": 409})
+		return
+	}
 
-	switch {
-	case err == nil:
-		if existing.JamMasuk != nil {
-			c.JSON(http.StatusConflict, gin.H{"success": false, "message": "Siswa tercatat hadir lewat pemindaian (masuk pukul " + potongJam(existing.JamMasuk) + "), tidak bisa diubah", "status": 409})
+	// Surat: Sakit wajib, Izin opsional, Alpa tidak memakai surat.
+	file, _ := c.FormFile("lampiran")
+	if req.Status == "A" {
+		file = nil
+	}
+	lampiranLama := ada && existing.Lampiran != nil
+	if req.Status == "S" && file == nil && !lampiranLama {
+		c.JSON(http.StatusBadRequest, gin.H{"success": false, "message": "Surat sakit wajib diunggah (PDF, JPG, atau PNG)", "status": 400})
+		return
+	}
+
+	lampiranBaru := ""
+	if file != nil {
+		rel, errSimpan := simpanSurat(file, siswaKelas.ID, tanggal)
+		if errSimpan != nil {
+			var pesan errSurat
+			if errors.As(errSimpan, &pesan) {
+				c.JSON(http.StatusBadRequest, gin.H{"success": false, "message": pesan.Error(), "status": 400})
+				return
+			}
+			c.JSON(http.StatusInternalServerError, gin.H{"success": false, "message": "Gagal menyimpan surat", "status": 500})
 			return
 		}
-		if err := config.DB.Model(&models.AbsensiSiswa{}).
-			Where("id = ?", existing.ID).
-			Updates(map[string]interface{}{
-				"status_kehadiran_id": status.ID,
-				"keterangan":          ket,
-			}).Error; err != nil {
-			c.JSON(http.StatusInternalServerError, gin.H{"success": false, "message": "Gagal menyimpan absensi", "error": err.Error(), "status": 500})
-			return
+		lampiranBaru = rel
+	}
+
+	var errDB error
+	if ada {
+		data := map[string]interface{}{
+			"status_kehadiran_id": status.ID,
+			"keterangan":          ket,
 		}
-	case err == gorm.ErrRecordNotFound:
+		if req.Status == "A" {
+			data["lampiran"] = nil
+		} else if lampiranBaru != "" {
+			data["lampiran"] = lampiranBaru
+		}
+		errDB = config.DB.Model(&models.AbsensiSiswa{}).Where("id = ?", existing.ID).Updates(data).Error
+	} else {
 		var ketPtr *string
 		if keterangan != "" {
 			ketPtr = &keterangan
 		}
-		data := models.AbsensiSiswa{
+		baru := models.AbsensiSiswa{
 			SiswaKelasID:      siswaKelas.ID,
 			SemesterID:        semester.Id,
 			StatusKehadiranID: status.ID,
 			Tanggal:           tanggal,
 			Keterangan:        ketPtr,
 		}
-		if err := config.DB.Create(&data).Error; err != nil {
-			c.JSON(http.StatusInternalServerError, gin.H{"success": false, "message": "Gagal menyimpan absensi", "error": err.Error(), "status": 500})
-			return
+		if lampiranBaru != "" {
+			baru.Lampiran = &lampiranBaru
 		}
-	default:
-		c.JSON(http.StatusInternalServerError, gin.H{"success": false, "message": "Gagal memeriksa absensi", "error": err.Error(), "status": 500})
+		errDB = config.DB.Create(&baru).Error
+	}
+	if errDB != nil {
+		hapusSurat(lampiranBaru)
+		c.JSON(http.StatusInternalServerError, gin.H{"success": false, "message": "Gagal menyimpan absensi", "error": errDB.Error(), "status": 500})
 		return
+	}
+
+	// Surat lama dihapus bila diganti atau status berubah menjadi Alpa.
+	if lampiranLama && (lampiranBaru != "" || req.Status == "A") {
+		hapusSurat(*existing.Lampiran)
 	}
 
 	c.JSON(http.StatusOK, gin.H{

@@ -26,6 +26,8 @@ type UserAllSiswa struct {
 	Alamat         string `json:"alamat"`
 	ImageProfile   string `json:"image_profile"`
 	StatusUserName string `json:"status_user_name"`
+	StatusSiswaId   *uint64 `json:"status_siswa_id"`
+	StatusSiswaName string  `json:"status_siswa_name"`
 }
 
 func GetSiswa(c *gin.Context) {
@@ -35,6 +37,7 @@ func GetSiswa(c *gin.Context) {
 		Table("users").
 		Joins("JOIN siswa ON users.username = siswa.nis").
 		Joins("JOIN status_user ON users.status_id = status_user.id").
+		Joins("LEFT JOIN status_siswa ON status_siswa.id = siswa.status_siswa_id").
 		Select(`
 		siswa.id,
 		users.username AS nis,
@@ -46,7 +49,9 @@ func GetSiswa(c *gin.Context) {
 			siswa.alamat,
 			siswa.nama,
 			siswa.image_profile,
-			status_user.nama_status AS status_user_name
+			status_user.nama_status AS status_user_name,
+			siswa.status_siswa_id AS status_siswa_id,
+			COALESCE(status_siswa.nama_status, '') AS status_siswa_name
 		`).Where("users.deleted_at IS NULL").
 		Scan(&result).Error
 
@@ -85,7 +90,9 @@ func GetSiswaSearch(c *gin.Context) {
 			siswa.nama,
 			siswa.image_profile,
 			status_user.nama_status AS status_user_name
-		`).Where("users.deleted_at IS NULL").Where("siswa.status_siswa_id = ?", 2).
+		`).Where("users.deleted_at IS NULL").
+		Where("(siswa.status_siswa_id IS NULL OR siswa.status_siswa_id NOT IN ?)", []int{4, 5, 6}).
+		Where("NOT EXISTS (SELECT 1 FROM siswa_kelas sk WHERE sk.siswa_id = siswa.id AND sk.status = ?)", "aktif").
 		Scan(&result).Error
 
 	if err != nil {
